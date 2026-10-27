@@ -1,0 +1,55 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+% Course submission: retain ACM proceedings typography and layout.
+\settopmatter{printacmref=false,authorsperrow=3}
+\setcopyright{none}
+
+\begin{document}
+
+\title{Adaptive IVF search under changing request load}
+\subtitle{COEN 6317 project proposal}
+
+\author{XuJin Chen\\(40213670)}
+\affiliation{\institution{}\city{}\country{}}
+\email{c_xujin@live.concordia.ca}
+\author{Mamadou Diao Kaba\\(27070179)}
+\affiliation{\institution{}\city{}\country{}}
+\email{Ma_kaba@live.concordia.ca}
+\author{Zihan Ma\\(40270361)}
+\affiliation{\institution{}\city{}\country{}}
+\email{m_ziha@live.concordia.ca}
+
+\maketitle
+
+\section{Problem statement}
+We will build a single-machine FAISS IVF-Flat service that adjusts \texttt{nprobe} from latency feedback under changing request rates. A fixed setting can leave latency headroom unused or cause backlog during bursts. We will compare adaptive and calibrated fixed settings on Recall@10 and on-time completion under identical resources.
+
+\section{Motivation and relevance}
+With fixed hardware, search effort gives the service a direct way to respond to bursts. We aim to spend spare capacity on recall at low load and reduce queueing under pressure, subject to an offline calibration floor.
+
+\section{Related approaches}
+FAISS exposes runtime search parameters and supports offline tuning of speed--accuracy operating points~\cite{douze2024faiss,faissTuning}. Offline tuning will establish fixed baselines and admissible settings. Our contribution is the controller, its integration with queued request execution, and a controlled evaluation of its behavior during load transitions.
+
+\section{Proposed approach}
+We will implement offline preparation, a Python HTTP service using FastAPI and CPU FAISS, and a separate workload runner. A shared search core will handle preprocessing, index loading, and top-10 search. The service will use a bounded FIFO and one persistent search thread, with at most one FAISS query executing at a time. HTTP handling and control remain responsive while search runs. Fixed and adaptive modes use the same execution path; queue overflow produces an immediate rejection.
+
+For each dataset, we will save one IVF-Flat index with an initial \texttt{nlist}=1024 and sweep power-of-two \texttt{nprobe} values on calibration queries. Sampled exact searches will check supplied ground truth and metric interpretation. Only measured settings meeting a chosen mean Recall@10 floor enter the ordered candidate set. We will freeze the index and candidate set before service experiments.
+
+At each control interval, the controller computes p95 queue-plus-search latency over a sliding window of completed successful searches. It steps down one candidate when latency exceeds an upper threshold, steps up below a lower threshold, and otherwise holds. Candidate bounds, a minimum sample count, and a cooldown constrain updates. Each query snapshots \texttt{nprobe} at dispatch and retains it until completion. The controller uses server latency; the runner measures client response time and actual recall.
+
+The runner will replay fixed arrival schedules and link client responses to server logs by request ID. Each record will identify the applied setting, queue time, search time, and outcome. These traces will show when the controller reacts and how the queue and recall recover.
+
+\section{Evaluation plan}
+We will evaluate SIFT1M (1M vectors, 128 dimensions, L2), Deep1M (1M, 256, L2), and GloVe-100 (1.18M, 100, normalized inner product), using their full bases and supplied ground truth. A saved 20/80 query split separates calibration from final evaluation.
+
+Baselines will include fixed \texttt{nprobe} at the lowest and highest admissible settings, plus a fixed setting tuned on preliminary service workloads. Comparisons will reuse the same index, query sequence, arrival schedule, machine, and native thread settings. We will repeat steady-load and low--high--low workloads at several arrival rates. Separate runs will test sensitivity to controller thresholds, window length, and cooldown. We will analyze burst and recovery phases separately.
+
+The primary metrics are on-time success rate (target: at least 95\%) and mean Recall@10. We will report recall for successful responses and separately for on-time responses. Late responses, rejections, errors, and timeouts count against on-time success over all issued requests. We will also report client median and p95 latency, with queue and search times to explain delays. We will freeze the deadline, recall floor, and control parameters after preliminary measurements and before final evaluation.
+
+\section{Anticipated difficulties}
+Completed-search feedback hides unfinished requests and can lag a growing backlog. Windows containing observations from earlier settings and cooldowns may delay response or induce oscillation. Overload can persist at the minimum candidate, and a calibration mean recall floor does not guarantee evaluation or per-query recall. Small cost differences between admissible settings may leave little benefit for adaptation; our experiments must distinguish this limitation from poor controller tuning.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
