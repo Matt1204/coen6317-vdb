@@ -2,8 +2,9 @@
 
 Distributed vector-search course project. The first implementation provides a
 reusable CPU FAISS IVF-Flat search core and a fixed-mode FastAPI search node.
-The proxy, offline dataset pipeline, adaptive controller and composite health
-score remain separate follow-up work.
+SIFT1M preparation/index building is also implemented. The proxy, offline
+calibration/selection, adaptive controller and composite health score remain
+separate follow-up work.
 
 ## Run the first search node
 
@@ -66,10 +67,39 @@ See [search-node API](docs/design/search-node-api.md) and
 ## Benchmark artifacts
 
 Use exactly SIFT1M, Deep1M and GloVe-100 for final evaluation. The raw files listed
-in `docs/datasets.md` are not included in Git. Replace demo paths with an offline
-IVF-Flat index and its manifest. Do not infer dimensions or preprocessing from a
-dataset name. Calibration must establish admissible search settings and the recall
-floor; this implementation does not establish any benchmark accuracy or SLO result.
+in `docs/datasets.md` are not included in Git. See [dataset setup](docs/dataset-setup.md)
+for downloads, checksum validation, extraction and the real SIFT1M service workflow.
+Do not infer dimensions or preprocessing from a dataset name. Calibration must
+establish admissible search settings and the recall floor; the integration checks
+do not establish a final benchmark result or SLO success.
+
+## Real SIFT1M service
+
+After the dataset audit in the setup guide:
+
+```powershell
+.venv/Scripts/python -m vdb.offline.main prepare --config configs/offline-sift1m.yaml
+.venv/Scripts/python -m vdb.offline.main build --config configs/offline-sift1m.yaml
+.venv/Scripts/python -m vdb.service.main --config configs/service-sift1m.yaml
+```
+
+Preparation uses the full million-vector base, saves the 2,000/8,000 calibration/
+evaluation split, and verifies 32 calibration queries with exact search. Building
+trains 1024 clusters on 65,536 separate learning vectors, checks save/reload and
+full-probe results, and publishes the service manifest only after passing checks.
+Both stages refuse to overwrite existing output directories. If artifacts already
+exist, verify/reuse them or select new output directories in a copy of the config.
+
+For an automated real-HTTP check (requires port 8000 to be free):
+
+```powershell
+.venv/Scripts/python scripts/check_sift1m_service.py --config configs/service-sift1m.yaml --prepared assets/derived/sift1m/prepared --output assets/derived/sift1m/http-check.json
+```
+
+This starts and drains a temporary node, compares responses against the shared
+offline core, and verifies persisted request records. It refuses to overwrite the
+report. The service config's nprobe=8 is provisional, not a recall-qualified choice.
+See [recorded validation](docs/validation/sift1m-service-check.md).
 
 Adaptive mode is intentionally rejected by the first implementation. The
 latency-only controller in the design is a baseline for later work; health-based

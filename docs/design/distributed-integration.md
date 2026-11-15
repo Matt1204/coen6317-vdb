@@ -47,8 +47,11 @@ success and evaluation recall.
 
 ## Current limitations
 
-- No adaptive controller, composite score, Redis, proxy or dataset pipeline yet.
-- Synthetic fixtures establish correctness/integration, not benchmark performance.
+- No adaptive controller, composite score, Redis or proxy yet. SIFT1M preparation
+  and index building are implemented; calibration/selection and the other two
+  dataset adapters remain planned.
+- Synthetic tests and a real SIFT1M HTTP check establish correctness/integration,
+  not benchmark performance or a calibrated recall floor.
 - The CLI stops admission before Uvicorn waits for HTTP handlers. Uvicorn's HTTP
   grace and the runtime queue-drain grace are sequential phases; shutdown can take
   approximately twice shutdown_grace_s. The manifest marks a runtime drain timeout

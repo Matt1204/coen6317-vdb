@@ -1,0 +1,16 @@
+# Integration configuration only. nprobe=8 is NOT a calibrated quality choice.
+node_id: sift1m-node-1
+index:
+  path: ../assets/derived/sift1m/index/index.faiss
+  manifest_path: ../assets/derived/sift1m/index/index-manifest.json
+http:
+  host: 127.0.0.1
+  port: 8000
+mode: fixed
+initial_nprobe: 8
+queue_capacity: 32
+faiss_threads: 4
+blas_threads: 1
+output_root: ../runs
+status_window_s: 10.0
+shutdown_grace_s: 30.0
