@@ -1,10 +1,10 @@
-# Dataset acquisition and the SIFT1M service
+# Dataset acquisition and calibrated search nodes
 
 Exactly three benchmark families are required: SIFT1M, GloVe-100, and CUHK Deep1M.
 Archive hashes and shapes are recorded in [the inventory](datasets.md). The
 `assets/` tree is ignored by Git; do not commit raw data, indexes, or run logs.
-Approximate disk use including archives, extracted data, and the SIFT index is
-4.4 GB. Deep1M chunk downloads temporarily need another 1.24 GB until assembly.
+Allow roughly 7 GB for archives, extracted data, three indexes, calibration logs
+and service checks. Deep1M downloads temporarily need another 1.24 GB for chunks.
 
 ## Download and verify
 
@@ -72,12 +72,32 @@ index output directory and later recalibrate. Existing artifacts are not overwri
 
 ## Search and check
 
-Launch `configs/service-sift1m.yaml` as documented in README. Alternatively run the
+After calibration and selection below, launch `configs/service-sift1m-health.yaml` as documented in README. Alternatively run the
 automated `scripts/check_sift1m_service.py` command there with the service stopped.
 The HTTP check reuses the 32 exact-verification calibration queries, not the 8,000
 held-out evaluation queries. It saves a development-only report and checks terminal
 request logs and a complete shutdown manifest.
 
-Next steps are a full calibration sweep on all 2,000 calibration queries,
-explicit selection of the recall floor, and then workload/control experiments.
-No target is inferred from the provisional nprobe=8 service configuration.
+## Calibration and all three datasets
+
+Use the same four stages with `offline-sift1m.yaml`, `offline-deep1m.yaml`, or
+`offline-glove100.yaml`. GloVe uses normalized inner product and trains from base
+rows; SIFT and Deep use L2 and their separate learning files. Raw exported queries
+remain unnormalized. The held-out query sets remain untouched by calibration.
+
+```powershell
+.venv/Scripts/python -m vdb.offline.main calibrate --config configs/offline-sift1m.yaml
+.venv/Scripts/python -m vdb.offline.main select --config configs/offline-sift1m.yaml
+```
+
+The default sweep measures powers of two through nlist, all calibration queries,
+three randomized rounds and 128 warm-up queries per probe/round. A complete run
+contains every expected record; results must repeat across rounds. The configured
+0.90 mean calibration recall floor was explicitly approved by the user. Candidate
+selection rejects unmeasured/below-floor settings and requires reasons for omitted
+passing values. A single passing candidate is valid but provides no adaptive choice.
+
+Use measured `service-<profile>-fixed.yaml`, `-latency.yaml`, or `-health.yaml` for
+integration. The old provisional SIFT nprobe=8 config is historical only. Generate
+fresh node configs after a changed index/calibration; startup rejects stale or
+mismatched selection artifacts. See the handoff guide for current measured results.

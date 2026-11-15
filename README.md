@@ -1,10 +1,10 @@
 # COEN6317 — Cloud Vector Databases for AI
 
-Distributed vector-search course project. The first implementation provides a
-reusable CPU FAISS IVF-Flat search core and a fixed-mode FastAPI search node.
-SIFT1M preparation/index building is also implemented. The proxy, offline
-calibration/selection, adaptive controller and composite health score remain
-separate follow-up work.
+Distributed vector-search course project. This branch provides the reusable CPU
+FAISS IVF-Flat core, fixed/adaptive FastAPI search node, multi-metric health score,
+and offline preparation/build/calibration/selection for SIFT1M, Deep1M and GloVe-100.
+The proxy and final distributed research evaluation belong to the integration phase.
+Start with [the handoff guide](docs/handoff.md) for the teammate-facing workflow.
 
 ## Run the first search node
 
@@ -56,13 +56,14 @@ does not affect the real-HTTP integration test.
 - The proxy chooses a node and forwards the existing request ID and vector.
 - Run separate processes with distinct `node_id` values and ports. Do not enable
   multiple Uvicorn workers or reload inside one node.
-- `/health` reports readiness; `/status` exposes raw load signals. Queue fullness
-  alone does not make the node unready. No composite score is claimed yet.
+- `/health` reports readiness; `/status` exposes raw load signals and the configured
+  versioned health score. Queue fullness alone does not make the node unready.
 - `nprobe` is selected by the node at dispatch. Clients cannot override it.
 - The core has no dependency on the proxy, Redis, dataset loaders or workload runner.
 
 See [search-node API](docs/design/search-node-api.md) and
-[distributed integration](docs/design/distributed-integration.md).
+[distributed integration](docs/design/distributed-integration.md). The exact health
+formula, counting rules and policy safeguards are in [health and control](docs/design/health-and-control.md).
 
 ## Benchmark artifacts
 
@@ -80,30 +81,45 @@ After the dataset audit in the setup guide:
 ```powershell
 .venv/Scripts/python -m vdb.offline.main prepare --config configs/offline-sift1m.yaml
 .venv/Scripts/python -m vdb.offline.main build --config configs/offline-sift1m.yaml
-.venv/Scripts/python -m vdb.service.main --config configs/service-sift1m.yaml
+.venv/Scripts/python -m vdb.offline.main calibrate --config configs/offline-sift1m.yaml
+.venv/Scripts/python -m vdb.offline.main select --config configs/offline-sift1m.yaml
+.venv/Scripts/python -m vdb.service.main --config configs/service-sift1m-health.yaml
 ```
 
 Preparation uses the full million-vector base, saves the 2,000/8,000 calibration/
 evaluation split, and verifies 32 calibration queries with exact search. Building
 trains 1024 clusters on 65,536 separate learning vectors, checks save/reload and
 full-probe results, and publishes the service manifest only after passing checks.
-Both stages refuse to overwrite existing output directories. If artifacts already
+All stages refuse to overwrite existing output directories. If artifacts already
 exist, verify/reuse them or select new output directories in a copy of the config.
 
 For an automated real-HTTP check (requires port 8000 to be free):
 
 ```powershell
-.venv/Scripts/python scripts/check_sift1m_service.py --config configs/service-sift1m.yaml --prepared assets/derived/sift1m/prepared --output assets/derived/sift1m/http-check.json
+.venv/Scripts/python scripts/check_sift1m_service.py --config configs/service-sift1m-health.yaml --prepared assets/derived/sift1m/prepared --output assets/derived/sift1m/http-check-adaptive.json
 ```
 
 This starts and drains a temporary node, compares responses against the shared
 offline core, and verifies persisted request records. It refuses to overwrite the
-report. The service config's nprobe=8 is provisional, not a recall-qualified choice.
-See [recorded validation](docs/validation/sift1m-service-check.md).
+report. Each applied nprobe must be in the measured selection. The historical
+`service-sift1m.yaml`/nprobe=8 integration example is not a qualified setting;
+use the new fixed/latency/health configs bound to the selected candidates.
+See [initial validation](docs/validation/sift1m-service-check.md) for historical
+results, and the handoff guide for current calibration and validation evidence.
 
-Adaptive mode is intentionally rejected by the first implementation. The
-latency-only controller in the design is a baseline for later work; health-based
-control, Redis publishing, routing and final experimental targets are not implemented.
+For Deep1M or GloVe-100, use `offline-deep1m.yaml` or `offline-glove100.yaml` with
+the same four commands. Selection uses the user-approved 0.90 mean calibration
+Recall@10 floor. Generated service configurations enforce the index-bound
+selection, but their budgets/health weights remain development parameters.
+To generate fresh configurations after a new calibration, run:
+
+```powershell
+.venv/Scripts/python scripts/generate_service_configs.py --config configs/offline-sift1m.yaml --output-dir configs/local
+```
+
+Run datasets one at a time for comparable timings. Calibration records every
+query/probe/round, uses a persistent search thread and keeps evaluation queries
+held out. Redis publishing and proxy routing remain outside this branch's scope.
 
 ## Project design
 

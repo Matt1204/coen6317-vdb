@@ -1,13 +1,12 @@
 # Offline Preparation and Calibration
 
-Status: design for the first implementation. Data interpretation and the FAISS interfaces below have been checked locally. Full index building and calibration remain development work.
+Status: implemented offline contract for preparation, building, calibration and selection.
 
-Implementation update (2026-11-15): `prepare` and `build` are implemented for
-SIFT1M, including checksum-linked stages, exact verification and shared-core
-save/reload/full-probe checks. Real SIFT1M service integration has passed; see
-[validation](../validation/sift1m-service-check.md). `calibrate` and `select`, and
-Deep1M/GloVe preparation/build adapters, remain planned. The complete workflow
-below is the design contract; not all four commands are executable yet.
+Implementation update: all four commands support SIFT1M, Deep1M and GloVe-100,
+including checksum-linked stages, exact verification, shared-core save/reload,
+full-probe checks and repeated-query accounting. See [handoff](../handoff.md)
+for run evidence. The user selected a 0.90 mean recall development floor; the
+CLI still requires an explicit selection target/rationale instead of a hidden default.
 
 Start with the [project overview](overview.md). Teammates can read Sections 1–3 to understand the workflow. Coding agents should also read Sections 4–7 for file formats, configuration, module responsibilities, and checks.
 

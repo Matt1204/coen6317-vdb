@@ -17,6 +17,7 @@ from vdb.search_core.index import InvalidSearchResult
 from .models import Reply, RequestContext, SearchTask, WorkerOutcome
 from .status import StatusWindow, snapshot
 from .telemetry import Telemetry
+from .control import run_controller, validate_selection
 
 
 MESSAGES = {
@@ -40,6 +41,9 @@ class ServiceRuntime:
         self.clock, self.origin = clock, clock()
         self.run_id = str(uuid4())
         self.current_nprobe = config.initial_nprobe
+        self.selection = validate_selection(config, core.manifest)
+        self.policy_version, self.last_change_ns, self.last_decision = 1, None, None
+        self.controller_task = None
         self.queue = asyncio.Queue(maxsize=config.queue_capacity)
         self.pending = {}
         self.active = None
@@ -49,7 +53,8 @@ class ServiceRuntime:
             "received", "admitted", "rejected", "completed", "search_errors",
             "cancelled_before_search", "client_cancellations_observed")})
         self.rejected_by_code = Counter()
-        self.window = StatusWindow(config.status_window_s)
+        self.window = StatusWindow(config.controller.window_s if config.controller else config.status_window_s,
+                                   config.health.budget_ms if config.health else None)
         self.status_sequence = 0
         self.executor = None
         self.dispatcher = None
@@ -69,6 +74,7 @@ class ServiceRuntime:
             "ended_at_utc": datetime.now(timezone.utc).isoformat() if status in {"complete", "failed"} else None,
             "resolved_config": self.config.model_dump(),
             "index": self.core.manifest.model_dump(),
+            "selection": self.selection,
             "environment": {"python": platform.python_version(), "numpy": np.__version__,
                             "faiss": faiss.__version__, "platform": platform.platform(),
                             "faiss_threads": getattr(self, "runtime_threads", None)},
@@ -93,6 +99,9 @@ class ServiceRuntime:
             await asyncio.to_thread(self.telemetry.write_manifest, self.manifest("running"))
             self.telemetry.emit("state", snapshot(self))
             self.sampler = asyncio.create_task(self._sample(), name="vdb-state")
+            if self.config.mode == "adaptive":
+                self.controller_task = asyncio.create_task(run_controller(self), name="vdb-control")
+                self.controller_task.add_done_callback(self._controller_done)
         except BaseException:
             self.ready, self.reason = False, "not_ready"
             self.failure_reason = "startup_failed"
@@ -122,6 +131,10 @@ class ServiceRuntime:
             error = task.exception()
             if error is not None or not self.stopped:
                 self.fail("dispatcher_failed")
+
+    def _controller_done(self, task):
+        if not task.cancelled() and (task.exception() is not None or not self.stopped):
+            self.fail("controller_failed")
 
     async def _sample(self):
         while True:
@@ -191,6 +204,7 @@ class ServiceRuntime:
                 task.state = "dispatched"
                 context = task.context
                 context.nprobe_used = self.current_nprobe
+                context.policy_version_used = self.policy_version
                 context.dispatched_ns = self.now_ns()
                 outcome = await asyncio.get_running_loop().run_in_executor(
                     self.executor, self._search, task.prepared_query, context.nprobe_used)
@@ -208,6 +222,7 @@ class ServiceRuntime:
                     reply = Reply(200, {"node_id": self.config.node_id, "service_run_id": self.run_id,
                                        "request_id": context.request_id, "ids": outcome.result.ids,
                                        "distances": outcome.result.distances, "nprobe": context.nprobe_used,
+                                       "policy_version": context.policy_version_used,
                                        "timing_ms": timing})
                 self.finalize(context, task.state, reply, error_code=outcome.error_code,
                               http_status=reply.status, task=task,
@@ -234,6 +249,10 @@ class ServiceRuntime:
         self.counters[counter] += 1
         if state == "rejected":
             self.rejected_by_code[error_code] += 1
+        # Malformed client input is not node pressure. Valid work rejected by
+        # capacity, execution failures and cancellations remain visible failures.
+        if state != "rejected" or error_code in {"queue_full", "not_ready", "stopping", "observation_failed"}:
+            self.window.add_outcome(context.terminal_ns, state != "completed", self.timings(context)["service"])
         record = asdict(context)
         record.pop("finalized")
         record.update(state=state, error_code=error_code, http_status=http_status, result_count=result_count)
@@ -262,6 +281,9 @@ class ServiceRuntime:
         if self.sampler:
             self.sampler.cancel()
             await asyncio.gather(self.sampler, return_exceptions=True)
+        if self.controller_task:
+            self.controller_task.cancel()
+            await asyncio.gather(self.controller_task, return_exceptions=True)
         if self.dispatcher:
             self.dispatcher.cancel()
             await asyncio.gather(self.dispatcher, return_exceptions=True)

@@ -37,6 +37,10 @@ def create_app(runtime):
                 "service_run_id": runtime.run_id, "index": runtime.core.manifest.model_dump(),
                 "mode": runtime.config.mode, "k": 10, "current_nprobe": runtime.current_nprobe,
                 "queue_capacity": runtime.config.queue_capacity,
+                "candidate_nprobes": runtime.config.controller.candidate_nprobes if runtime.config.controller else [runtime.current_nprobe],
+                "quality_floor": runtime.selection["quality_floor"] if runtime.selection else None,
+                "controller": runtime.config.controller.model_dump() if runtime.config.controller else None,
+                "health": runtime.config.health.model_dump() if runtime.config.health else None,
                 "faiss_threads": runtime.config.faiss_threads, "blas_threads": runtime.config.blas_threads}
 
     @app.get("/status")

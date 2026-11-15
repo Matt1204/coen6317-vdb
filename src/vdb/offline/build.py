@@ -71,7 +71,7 @@ def build(config):
         passed = all(item["nprobe_nlist"]["passed"] for item in checks)
         write_json(output / "checks.json", {"schema_version": 1, "passed": passed, "checks": checks,
                    "trained": bool(index.is_trained), "vector_count": int(index.ntotal),
-                   "training_source_role": "training", "training_settings": config.build.model_dump(),
+                   "training_source_role": "base" if config.dataset.profile == "glove100" else "training", "training_settings": config.build.model_dump(),
                    "training_source_sha256": sources["training"]["sha256"], "nredo": 1})
         if not passed:
             raise ValueError("Full-probe search failed exact verification")

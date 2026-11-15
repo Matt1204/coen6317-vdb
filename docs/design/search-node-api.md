@@ -1,6 +1,7 @@
 # Search node API v1
 
-Implemented first increment: fixed-mode search, status, configuration, and logs.
+Implemented: fixed and adaptive search, calibrated selection binding, versioned
+health scoring, status, configuration, and logs.
 This extends the original online-service contract with node identity and read-only
 status/config endpoints. It does not add a client nprobe override.
 
@@ -14,7 +15,7 @@ status/config endpoints. It does not add a client nprobe override.
 
 Always top 10. Additional fields (including `k` and `nprobe`) return 422.
 Success returns `node_id`, `service_run_id`, `request_id`, `ids`, `distances`,
-`nprobe`, and `timing_ms` containing `queue`, `search`, and `service`.
+`nprobe`, dispatch-time `policy_version`, and `timing_ms` containing `queue`, `search`, and `service`.
 
 Queue time includes enqueue-to-native-start scheduling. Service time is queue plus
 search; it excludes parsing, preparation, serialization and network delivery.
@@ -48,6 +49,8 @@ change readiness. Before startup completes, the port may not yet be listening.
 Public metadata: `schema_version`, node/run identity, complete index manifest,
 `mode`, `k`, `current_nprobe`, `queue_capacity`, `faiss_threads`, `blas_threads`.
 No local artifact or log paths are exposed.
+Also returns candidate_nprobes, quality_floor (null for an uncalibrated demo),
+controller settings and health configuration. These contain no artifact paths.
 
 ## GET /status
 
@@ -64,17 +67,22 @@ connection is still served. Availability must be read from `ready`/`accepting`.
 | worker_busy | True from dispatch through result collection |
 | oldest_waiting_ms | Age of oldest live queued task; null if none |
 | active_dispatch_elapsed_ms | Time since dispatch, including executor scheduling; null if idle |
-| mode / current_nprobe / policy_version | Fixed policy; version 1 |
+| mode / current_nprobe / policy_version | Current policy; version increments on each actual change |
+| candidate_nprobes / quality_floor | Configured calibrated choices and mean recall floor |
 | recent.window_s / sample_count | Successful-search completion window and sample size |
 | recent.p95_queue_ms / p95_search_ms / p95_service_ms | Nearest-rank percentiles; null for an empty window |
 | counters | Cumulative received/admitted/rejected/completed/search_errors/cancelled_before_search/client_cancellations_observed |
 | rejected_by_code | Cumulative rejection counts by reason |
-| health_score / health_metric_version | Null until an agreed metric has been calibrated |
+| health_score / health_metric_version | Configured weighted-pressure-v1 score; null without health config |
+| health_components / service_budget_ms | Normalized inputs and node-local budget |
+| recent.outcome_count / failure_count / late_success_count | Eligible terminal outcomes, failures and successful searches beyond the local budget |
+| last_control_reason / overload_at_floor | Latest decision and inability to descend further under pressure |
 
 The successful-search latency window is not an SLO success rate. Use the outcome
 counters and client records as well. Windows are `(now-window, now]`; successful
 searches after disconnect remain included. Unfinished work is exposed separately.
-No service-local deadline-miss rate is invented before a local budget is defined.
+The node-local budget is not a client deadline. See [health/control definitions](health-and-control.md)
+for windows, denominators, cold-start semantics and the research status of weights.
 
 ## Artifact contract
 
@@ -87,11 +95,16 @@ query preprocessing handles normalization; the API never normalizes separately.
 ## Configuration and execution
 
 Use `python -m vdb.service.main --config PATH`. Paths resolve relative to YAML;
-unknown keys fail. First increment supports `mode: fixed` only. Required values:
+unknown keys fail. Supports `mode: fixed` or `mode: adaptive`. Required values:
 node ID, index paths, initial nprobe, queue capacity, FAISS/BLAS threads, output root.
 Operational defaults: localhost:8000, 10-second status window, 30-second shutdown
 grace, telemetry buffer 10000/batch 256/flush 0.5 seconds. These are not calibrated
 experimental targets. One process owns one native search executor and log writer.
+Adaptive mode additionally requires controller settings and selection_path pointing
+to a complete selected artifact with its stage.json. Startup verifies its checksum,
+index/dataset identity, measured recall floor, and every configured candidate.
+Health control requires health.budget_ms; latency control requires lower/upper_ms.
+Fixed mode may also bind to a selection. No live mutation endpoint is added.
 
 Use the CLI to set native thread environment before importing numerical libraries.
 Embedded users must set that environment themselves before importing the core.

@@ -156,6 +156,6 @@ def test_reject_insufficient_training_and_unimplemented_profiles(offline_config)
     with pytest.raises(ValueError, match="39"):
         OfflineConfig.model_validate(data)
     data = offline_config.model_dump()
-    data["dataset"]["profile"] = "deep1m"
+    data["dataset"]["profile"] = "gist"
     with pytest.raises(ValueError):
         OfflineConfig.model_validate(data)

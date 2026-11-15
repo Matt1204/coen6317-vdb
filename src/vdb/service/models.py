@@ -19,6 +19,7 @@ class RequestContext:
     terminal_ns: int | None = None
     queue_depth_after_enqueue: int | None = None
     nprobe_used: int | None = None
+    policy_version_used: int | None = None
     client_cancelled: bool = False
     cancellation_reason: str | None = None
     finalized: bool = False

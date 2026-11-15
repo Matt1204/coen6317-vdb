@@ -1,0 +1,33 @@
+dataset:
+  profile: deep1m
+  source_path: ../assets/deep1m/deep1M
+paths:
+  prepared: ../assets/derived/deep1m/prepared
+  index: ../assets/derived/deep1m/index
+  calibration: ../assets/derived/deep1m/calibration/development-v1
+  selection: ../assets/derived/deep1m/selection/recall90-v1
+threads:
+  faiss: 4
+  blas: 1
+split:
+  calibration_fraction: 0.2
+  seed: 20261025
+verification:
+  sample_count: 32
+  seed: 20261027
+build:
+  nlist: 1024
+  training_count: 65536
+  seed: 20261026
+  iterations: 20
+  block_rows: 16384
+calibration:
+  purpose: development
+  machine_id: mamadou-local-windows
+  rounds: 3
+  warmup_queries: 128
+  seed: 20261028
+selection:
+  quality_floor: 0.9
+  rationale: User-approved initial development mean Recall@10 floor; not a per-query
+    guarantee.

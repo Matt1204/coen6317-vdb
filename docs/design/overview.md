@@ -2,7 +2,7 @@
 
 Implementation update: the professor-feedback revision expands the system to a
 fixed pool of search nodes behind a status-aware proxy. The reusable core and
-fixed-mode node are now implemented; see [distributed integration](distributed-integration.md)
+fixed/adaptive node, calibration pipeline and health metric are now implemented; see [the handoff](../handoff.md), [distributed integration](distributed-integration.md)
 and [search-node API](search-node-api.md). The historical single-service explanation
 below describes the local-control baseline, not the complete distributed scope.
 

@@ -122,5 +122,11 @@ def load_prepared(path):
 
 
 def source_records(source):
-    return {role: {"path": str(reader.path), "sha256": checksum(reader.path), "shape": list(reader.shape)}
-            for role, reader in source.readers.items()}
+    hashes, records = {}, {}
+    for role, reader in source.readers.items():
+        if reader.path not in hashes:
+            hashes[reader.path] = checksum(reader.path)
+        records[role] = {"path": str(reader.path), "sha256": hashes[reader.path], "shape": list(reader.shape)}
+        if hasattr(reader, "key"):
+            records[role]["hdf5_key"] = reader.key
+    return records

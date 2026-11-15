@@ -1,11 +1,11 @@
 # Online Search Service Design
 
-Implementation status: shared core, fixed-mode service, FIFO, telemetry and
-read-only status/config endpoints are implemented. Adaptive control remains a
-design, not executable behavior. See [search-node API](search-node-api.md) for
-additive distributed fields and [integration notes](distributed-integration.md)
-for lifecycle limitations and ownership. The latency controller below is the
-baseline; the updated proposal's composite status metric still needs profiling.
+Implementation status: shared core, fixed/adaptive service, FIFO, telemetry,
+latency baseline, multi-metric health controller and read-only status/config
+endpoints are implemented. See [search-node API](search-node-api.md) for additive
+fields and [health/control](health-and-control.md) for the extended policy.
+The latency controller below remains the baseline. Score weights and service
+thresholds require controlled evaluation before research claims.
 
 Status: implementation specification. Experimental parameter values require calibration; the interfaces and behavior below are defined for the first implementation.
 

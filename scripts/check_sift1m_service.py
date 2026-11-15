@@ -1,4 +1,4 @@
-"""Check a real SIFT1M node against its offline core using calibration queries.
+"""Check any supported dataset node against its core using calibration queries.
 
 Starts one temporary local HTTP node, drains it, and saves a JSON check report.
 This is an integration check, not a load test, calibration sweep, or SLO claim.
@@ -77,14 +77,16 @@ def check(args):
             # Reuse exact-verification calibration IDs, never held-out evaluation.
             for query_id in prepared["validation"]["query_ids"]:
                 raw = prepared["queries"][query_id]
-                expected = core.search(core.prepare_query(raw), nprobe=config.initial_nprobe)
-                response = client.post(url + "/search", json={"request_id": f"sift-check-{query_id}", "vector": raw.tolist()})
+                response = client.post(url + "/search", json={"request_id": f"core-check-{query_id}", "vector": raw.tolist()})
                 response.raise_for_status()
                 result = response.json()
+                allowed = config.controller.candidate_nprobes if config.controller else [config.initial_nprobe]
+                expected = core.search(core.prepare_query(raw), nprobe=result["nprobe"])
                 if (result["ids"] != expected.ids or not np.allclose(result["distances"], expected.distances, rtol=1e-6, atol=1e-6)
-                        or result["nprobe"] != config.initial_nprobe or result["service_run_id"] != health["service_run_id"]):
+                        or result["nprobe"] not in allowed or result["service_run_id"] != health["service_run_id"]):
                     raise ValueError("HTTP search differs from shared offline core")
                 checks.append({"query_id": query_id, "http_core_match": True,
+                               "nprobe": result["nprobe"],
                                "result_count": len(result["ids"]),
                                "recall_at_10": recall_at_10(result["ids"], prepared["truth"][query_id])})
             status = client.get(url + "/status").json()

@@ -1,4 +1,4 @@
-"""Offline CLI. This increment provides prepare and build for SIFT1M."""
+"""Prepare, build, calibrate and select for the three benchmark profiles."""
 
 import argparse
 import os
@@ -8,7 +8,7 @@ from .config import load_config
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "build"])
+    parser.add_argument("command", choices=["prepare", "build", "calibrate", "select"])
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
     config = load_config(args.config)
@@ -20,9 +20,15 @@ def main():
     if args.command == "prepare":
         from .prepare import prepare
         result = prepare(config)
-    else:
+    elif args.command == "build":
         from .build import build
         result = build(config)
+    elif args.command == "calibrate":
+        from .calibrate import calibrate
+        result = calibrate(config)
+    else:
+        from .select import select
+        result = select(config)
     print(f"{args.command} complete: {result}", flush=True)
 
 

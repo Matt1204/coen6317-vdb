@@ -1,7 +1,7 @@
 # Distributed integration handoff
 
 The updated proposal uses a fixed pool of search nodes behind a proxy. The first
-implementation provides the reusable core and fixed-mode node. It deliberately
+implementation provides the reusable core, fixed/adaptive node and health metric. It deliberately
 leaves the proxy and routing policy to their owner.
 
 ## Start two replicas
@@ -32,12 +32,13 @@ Redis is optional transport for the same versioned snapshots. If adopted, the
 adapter must expire stale records; loss of Redis must not alter core search logic.
 An index should be replicated, not rebuilt separately for each comparison.
 
-## Health and control research still to do
+## Health and control integration
 
-Collect queue utilization, backlog age, dispatch age, recent latency, rejection
-counts and execution failures. Define metric normalizations, windows, denominators
-and budget semantics before introducing a weighted score. No weights, 50ms
-deadline or 0.90 recall floor are established by this implementation.
+The node implements [weighted-pressure-v1 and local control](health-and-control.md).
+It exposes both the score and its raw inputs. The selected settings meet the
+user-approved 0.90 mean calibration Recall@10 floor. Local budgets and the five
+weights are explicit development parameters; they are not a professor-approved
+end-to-end deadline or a proven optimal health metric.
 
 Keep status-blind and latency-only routing baselines. Compare fixed search effort,
 local adaptation, health routing and their combination using identical index,
@@ -47,11 +48,11 @@ success and evaluation recall.
 
 ## Current limitations
 
-- No adaptive controller, composite score, Redis or proxy yet. SIFT1M preparation
-  and index building are implemented; calibration/selection and the other two
-  dataset adapters remain planned.
-- Synthetic tests and a real SIFT1M HTTP check establish correctness/integration,
-  not benchmark performance or a calibrated recall floor.
+- Redis and the proxy are not implemented here. The core, all three dataset
+  adapters, offline stages, local controllers and score are provided for integration.
+- Synthetic and real HTTP checks establish correctness/integration. Separate full
+  calibration sweeps qualify candidates; neither establishes final distributed
+  performance. See [current evidence](../validation/search-node-handoff.md).
 - The CLI stops admission before Uvicorn waits for HTTP handlers. Uvicorn's HTTP
   grace and the runtime queue-drain grace are sequential phases; shutdown can take
   approximately twice shutdown_grace_s. The manifest marks a runtime drain timeout

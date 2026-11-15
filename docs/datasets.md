@@ -11,10 +11,11 @@ angular-metadata and nonzero-norm checks. Deep1M was confirmed as 256-dimensiona
 Local acquisition reports are `assets/sift1m/acquisition.json`,
 `assets/glove-100/acquisition.json`, and `assets/deep1m/acquisition.json`.
 
-Only SIFT1M has completed the new offline preparation/index build and real-HTTP
-service check. Deep1M/GloVe acquisition checks do not replace their future sampled
-exact-ground-truth verification, indexing or calibration. See
-[dataset setup](dataset-setup.md) and [SIFT1M validation](validation/sift1m-service-check.md).
+All three datasets have completed offline preparation, sampled exact-ground-truth
+verification, index build, full calibration and recall-qualified selection. See
+[dataset setup](dataset-setup.md) and the current
+[handoff validation](validation/search-node-handoff.md). The earlier
+[SIFT1M validation](validation/sift1m-service-check.md) remains historical evidence.
 
 ## SIFT1M
 
