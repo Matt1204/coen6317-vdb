@@ -2,6 +2,21 @@
 
 Downloaded on 2026-10-25 for the three confirmed families: SIFT1M, GloVe-100, and Deep1M. The files live under `assets/` and are gitignored. Counts and dimensions below were read from the downloaded files.
 
+## Current checkout verification: 2026-11-15
+
+All three datasets were downloaded again into this feature checkout and verified
+against the archive checksums below. Every required vector/answer file passed
+shape, row-header, finite-value and ground-truth ID checks; GloVe also passed
+angular-metadata and nonzero-norm checks. Deep1M was confirmed as 256-dimensional.
+Local acquisition reports are `assets/sift1m/acquisition.json`,
+`assets/glove-100/acquisition.json`, and `assets/deep1m/acquisition.json`.
+
+All three datasets have completed offline preparation, sampled exact-ground-truth
+verification, index build, full calibration and recall-qualified selection. See
+[dataset setup](dataset-setup.md) and the current
+[handoff validation](validation/search-node-handoff.md). The earlier
+[SIFT1M validation](validation/sift1m-service-check.md) remains historical evidence.
+
 ## SIFT1M
 
 - Source: <ftp://ftp.irisa.fr/local/texmex/corpus/sift.tar.gz>

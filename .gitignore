@@ -2,3 +2,11 @@ AGENTS.md
 
 # Downloaded benchmark datasets. Provenance is in docs/datasets.md.
 /assets/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+/runs/
+/build/
+/dist/

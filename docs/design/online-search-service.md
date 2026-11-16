@@ -1,5 +1,12 @@
 # Online Search Service Design
 
+Implementation status: shared core, fixed/adaptive service, FIFO, telemetry,
+latency baseline, multi-metric health controller and read-only status/config
+endpoints are implemented. See [search-node API](search-node-api.md) for additive
+fields and [health/control](health-and-control.md) for the extended policy.
+The latency controller below remains the baseline. Score weights and service
+thresholds require controlled evaluation before research claims.
+
 Status: implementation specification. Experimental parameter values require calibration; the interfaces and behavior below are defined for the first implementation.
 
 ## Reading guide
@@ -8,7 +15,7 @@ Status: implementation specification. Experimental parameter values require cali
 - **Teammates:** read Sections 1–4 for the subsystem boundary, execution model, and control loop.
 - **Coding agents:** read the entire document. Sections 5–10 define configuration, module contracts, observation records, and process lifecycle.
 - This document defines the online service. Dataset preparation, workload generation, experimental phases, and final evaluation belong to other subsystems.
-- Source decisions: [design draft](../design_draft.md). Local input artifacts: [datasets](../datasets.md). Where earlier draft wording is ambiguous, this document defines the service contract.
+- The earlier design draft is absent from this checkout. Local input artifact inventory: [datasets](../datasets.md). Where earlier draft wording is ambiguous, this document defines the service contract.
 
 ## 1. Purpose and scope
 

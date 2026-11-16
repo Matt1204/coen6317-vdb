@@ -1,0 +1,35 @@
+# Measured recall selection; development-only controller/budget parameters.
+node_id: deep1m-node-1
+index:
+  path: ../assets/derived/deep1m/index/index.faiss
+  manifest_path: ../assets/derived/deep1m/index/index-manifest.json
+http:
+  host: 127.0.0.1
+  port: 8000
+initial_nprobe: 16
+queue_capacity: 32
+faiss_threads: 4
+blas_threads: 1
+output_root: ../runs
+shutdown_grace_s: 30.0
+status_window_s: 2.0
+selection_path: ../assets/derived/deep1m/selection/recall90-v1/selection.json
+health:
+  budget_ms: 11.7552
+mode: adaptive
+controller:
+  algorithm: latency
+  candidate_nprobes:
+  - 16
+  - 32
+  - 64
+  - 128
+  - 256
+  - 512
+  - 1024
+  window_s: 2.0
+  interval_s: 0.5
+  min_samples: 20
+  cooldown_s: 1.0
+  lower_ms: 5.8776
+  upper_ms: 11.7552

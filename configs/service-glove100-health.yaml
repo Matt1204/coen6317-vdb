@@ -1,0 +1,33 @@
+# Measured recall selection; development-only controller/budget parameters.
+node_id: glove100-node-1
+index:
+  path: ../assets/derived/glove100/index/index.faiss
+  manifest_path: ../assets/derived/glove100/index/index-manifest.json
+http:
+  host: 127.0.0.1
+  port: 8000
+initial_nprobe: 64
+queue_capacity: 32
+faiss_threads: 4
+blas_threads: 1
+output_root: ../runs
+shutdown_grace_s: 30.0
+status_window_s: 2.0
+selection_path: ../assets/derived/glove100/selection/recall90-v1/selection.json
+health:
+  budget_ms: 21.0808
+mode: adaptive
+controller:
+  algorithm: health
+  candidate_nprobes:
+  - 64
+  - 128
+  - 256
+  - 512
+  - 1024
+  window_s: 2.0
+  interval_s: 0.5
+  min_samples: 20
+  cooldown_s: 1.0
+  lower_health: 70.0
+  upper_health: 90.0

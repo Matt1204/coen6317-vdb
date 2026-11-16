@@ -1,5 +1,11 @@
 # Project Overview: Adaptive Vector Search
 
+Implementation update: the professor-feedback revision expands the system to a
+fixed pool of search nodes behind a status-aware proxy. The reusable core and
+fixed/adaptive node, calibration pipeline and health metric are now implemented; see [the handoff](../handoff.md), [distributed integration](distributed-integration.md)
+and [search-node API](search-node-api.md). The historical single-service explanation
+below describes the local-control baseline, not the complete distributed scope.
+
 We are a team of three building a vector-search service for the COEN 6317 course project. The service will adjust how much data it searches according to how busy it is. We will test whether this gives better results than using the same search setting for every request.
 
 This document explains the project without requiring prior context. For implementation details, follow the links to the subsystem documents. The online service and offline preparation designs are written; the runner design still needs further discussion.
@@ -112,6 +118,8 @@ Some settings can only be chosen in step 2 or 3. Timing a search directly does n
 
 The experiment runner still needs a detailed design. Its description here establishes responsibilities, not complete implementation instructions.
 
-Coding agents should use the [online service document](online-search-service.md) and [offline preparation document](offline-preparation-and-calibration.md) for those subsystems' detailed requirements. Use the [discussion draft](../design_draft.md) for decision history. The [original Handbook](../Project%20Handbook.md) explains the initial proposal, but its detailed settings and schedule are not requirements for this implementation.
+Coding agents should use the [online service document](online-search-service.md) and [offline preparation document](offline-preparation-and-calibration.md) for those subsystems' detailed requirements. The earlier discussion draft is not present in this checkout. The [original Handbook](../Project%20Handbook.md) explains the initial proposal, but its detailed settings and schedule are not requirements for this implementation.
 
-This project does not include a chatbot, embedding training, distributed search, or cloud autoscaling. The remaining work is to make the search service, search controller, and experiments work together and explain the results clearly.
+This project does not include a chatbot, embedding training, or cloud autoscaling.
+Distributed request routing is part of the revised scope. The remaining work is
+to connect the node to the proxy, calibrate status/control, and run the experiments.
