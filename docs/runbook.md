@@ -1,17 +1,98 @@
-# Local playground runbook
+# Vector search runbook
 
-You'll start three search nodes and a proxy on your computer. Each node loads
-the same demo index. Send a query to the proxy and it picks a node to run the
-search.
+The proxy receives search requests and sends each one to one of three search
+nodes. All three nodes search the same index.
 
-## Prepare the demo
+1. [Run the system in Docker](#a-run-the-system-with-docker-compose) to start all four services with one command.
+2. [Run the system as separate processes](#b-run-the-system-as-separate-processes) to try the demo index and see each service in its own terminal.
+3. [API doc](#api-doc) for Postman, a sample query, and the available URLs.
 
-Open a terminal in the project folder that contains `README.md` and `configs/`.
-Run one command at a time. If you've already installed the project in `.venv`,
-skip to the demo files below.
+Run the commands from the project folder that contains `README.md`. On
+Windows, use Git Bash.
 
-On Windows, use Git Bash. Create the environment with `py -3.12 -m venv .venv`
-and use `.venv/Scripts/python.exe` wherever the examples say `.venv/bin/python`.
+---
+
+## a. Run the system with Docker Compose
+
+Start Docker Desktop or make sure Docker Engine is running. If you have the
+separate processes running, stop them first to free ports 8001–8003 and 9000.
+
+### Set up the run
+
+Docker uses SIFT1M by default. Before you start, follow the [dataset setup
+guide](dataset-setup.md) through the `select` step so the index and its search
+settings are ready. For a quick test with the small demo index, use the
+[separate-process setup](#b-run-the-system-as-separate-processes). The
+[Compose smoke plan](design/distributed-routing-trial-plan.md#checkpoint-4--deploy-and-smoke-check-with-local-compose)
+shows how to use the demo index in Docker.
+
+If you haven't created `deploy/.env`, copy the template.
+
+```bash
+cp deploy/.env.example deploy/.env
+```
+
+Set a name for this run in `deploy/.env`.
+
+```bash
+TRIAL_ID=unique-run-name
+```
+
+Create a folder with the same name under `runs/`. Use a new name and folder for each run.
+
+```bash
+mkdir -p runs/unique-run-name
+```
+
+### Start and check the services
+
+Run `config` to check the settings.
+Then run `up` to build the image and start the proxy and three nodes. The containers keep running after the command returns.
+
+```bash
+docker compose --env-file deploy/.env -f deploy/compose.local.yaml config
+docker compose --env-file deploy/.env -f deploy/compose.local.yaml up --build -d
+```
+
+Open [the proxy status page](http://127.0.0.1:9000/status). Refresh it until
+you see `"up_nodes": 3`. The proxy checks each node's name and index before
+sending it searches. To try a search, follow the [Postman steps](#send-a-search)
+and use a vector from the dataset you chose in `deploy/.env`.
+
+For a 500-query check with SIFT1M, run the command below in a terminal with the
+project's Python environment set up. The script saves a summary and one log
+entry per request in the new folder. Choose a fresh folder name for each check.
+
+```bash
+.venv/bin/python scripts/send_searches.py runs/sift1m-client-500
+```
+
+### Stop the services and read the logs
+
+```bash
+docker compose --env-file deploy/.env -f deploy/compose.local.yaml down
+```
+
+Find the service logs under `runs/unique-run-name/` on your computer.
+
+| File | What it records |
+|---|---|
+| `manifest.json` | Settings and whether the run finished. Look for `"status": "complete"` after stopping. |
+| `requests.jsonl` | Search requests and their results, one record per line. |
+| `nodes.jsonl` | When the proxy saw a node come up or go down. |
+| `control.jsonl` | Decisions the node made about how much of the index to search in adaptive mode. |
+
+---
+
+## b. Run the system as separate processes
+
+If you started this project in Docker, use the `down` command above to free
+the ports before starting the separate processes.
+
+### Prepare the demo
+
+Install Python 3.12 if you need it. On macOS or Linux, run these commands to
+install the project. If you've already installed it in `.venv`, skip this block.
 
 ```bash
 python3.12 -m venv .venv
@@ -19,35 +100,39 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -e . --no-deps
 ```
 
-If the `assets/demo/` folder is missing, run this command. It creates the
-index, a sample query, and the `nprobe` settings measured for that index.
+On Windows, create the environment with `py -3.12 -m venv .venv` and use
+`.venv/Scripts/python.exe` in place of
+`.venv/bin/python` throughout this guide.
+
+If `assets/demo/` is missing, create the demo index, a sample query, and its
+search settings.
 
 ```bash
 .venv/bin/python scripts/make_demo_index.py --output assets/demo
 ```
 
-If you already have the demo index and the `assets/demo/selection/` folder is
-missing, run this command.
+If the index is already there and only `assets/demo/selection/` is missing,
+run this command instead.
 
 ```bash
 .venv/bin/python scripts/make_demo_index.py --output assets/demo --selection-only
 ```
 
-## Set up a playground folder
+### Copy the settings into a playground folder
 
-Put your copies of the configs under `runs/`. These steps use a new folder
-named `local-playground`. If you already have one, pick a new name and use it
-in the commands below. If you need the parent folder, run `mkdir runs` first.
+Pick a new folder under `runs/` for your settings. This example uses
+`local-playground`. If you use a different name, use it in the commands below
+too.
 
 ```bash
-mkdir runs/local-playground
+mkdir -p runs/local-playground
 cp configs/service-local.example.yaml runs/local-playground/node.yaml
 cp configs/proxy-local.example.yaml runs/local-playground/proxy.yaml
 ```
 
-Open the copied `node.yaml` in your editor. Find these settings and change
-their values. The paths start at the folder containing `node.yaml`, so
-`../../assets` goes up two folders to the project's `assets` folder.
+Open the copied `node.yaml` and update the values below. Paths start from the
+folder holding the YAML file. For example, `../../assets` goes up two folders
+to reach the project's `assets/` folder.
 
 ```yaml
 index:
@@ -57,17 +142,63 @@ selection_path: ../../assets/demo/selection/selection.json
 output_root: ./logs
 ```
 
-Each node starts by searching five index lists per query. Its health controller
-can move `nprobe`, the number of lists it searches, between 5 and 8.
+In the copied `proxy.yaml`, set `output_root: ./logs`. The template already
+lists the three nodes on ports 8001–8003 and uses `health_p2c` to pick a node.
 
-Open the copied `proxy.yaml` and set `output_root: ./logs` there too.
-The template uses `health_p2c` routing and already lists the three nodes on
-ports 8001, 8002, and 8003.
+### Start the proxy and the nodes
 
-### Optional node configs
+Open four terminal tabs in the project folder. Run one command in each tab
+and leave it open.
 
-If you want to give each node its own queue size, thread count, or health
-budget, make three copies of your edited `node.yaml`.
+**Tab 1 (proxy)**
+
+```bash
+.venv/bin/python -m vdb.proxy.main --config runs/local-playground/proxy.yaml --index-manifest assets/demo/index-manifest.json
+```
+
+Open [the proxy health page](http://127.0.0.1:9000/health). Before the nodes
+start, it shows `"ready": false` and `"up_nodes": 0`.
+
+**Tab 2 (node 1)**
+
+```bash
+.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-1 --port 8001
+```
+
+**Tab 3 (node 2)**
+
+```bash
+.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-2 --port 8002
+```
+
+**Tab 4 (node 3)**
+
+```bash
+.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-3 --port 8003
+```
+
+Refresh [the proxy status page](http://127.0.0.1:9000/status) until it shows
+`"up_nodes": 3`. Then [send the demo query](#send-a-search). You should get
+HTTP 200 and ten IDs in the reply.
+
+### Change settings or stop the services
+
+- To try a different routing policy, stop the proxy with Ctrl+C, edit
+  `policy` in `proxy.yaml`, and start it again. `round_robin` takes turns
+  across ready nodes. `health_p2c` picks two ready nodes at random and uses their
+  health and active request counts to choose one.
+- To see how the proxy handles a stopped node, press Ctrl+C in that node's tab.
+  Watch it go `down` on `/status`. Start it again and watch it return to
+  `up` with a new `run_id`.
+
+Each start creates a new dated folder under `runs/local-playground/logs/`.
+When you're done, press Ctrl+C in all four tabs. See the
+[log file list](#stop-the-services-and-read-the-logs) for what to open.
+
+### Optional settings for individual nodes
+
+If you want different settings for each node, copy your edited `node.yaml`
+three times.
 
 ```bash
 cp runs/local-playground/node.yaml runs/local-playground/node-1.yaml
@@ -75,7 +206,7 @@ cp runs/local-playground/node.yaml runs/local-playground/node-2.yaml
 cp runs/local-playground/node.yaml runs/local-playground/node-3.yaml
 ```
 
-In each copy, set `node_id` and the `port` inside the `http` block.
+Set `node_id` and the `port` inside the `http` block in each file.
 
 | File | `node_id` | `http.port` |
 |---|---|---:|
@@ -83,86 +214,26 @@ In each copy, set `node_id` and the `port` inside the `http` block.
 | `node-2.yaml` | `node-2` | 8002 |
 | `node-3.yaml` | `node-3` | 8003 |
 
-## Start the processes
-
-Open four terminal tabs in the project folder. Leave each tab open while its
-process is running.
-
-### Terminal 1 (proxy)
-
-```bash
-.venv/bin/python -m vdb.proxy.main --config runs/local-playground/proxy.yaml --index-manifest assets/demo/index-manifest.json
-```
-
-Open [the proxy health page](http://127.0.0.1:9000/health) in your browser.
-Before you start the nodes, it should show `"ready": false` and `"up_nodes": 0`.
-
-### Terminal 2 (node 1)
-
-```bash
-.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-1 --port 8001
-```
-
-### Terminal 3 (node 2)
-
-```bash
-.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-2 --port 8002
-```
-
-### Terminal 4 (node 3)
-
-```bash
-.venv/bin/python -m vdb.service.main --config runs/local-playground/node.yaml --node-id node-3 --port 8003
-```
-
-If you made separate node configs, give each launch command its own file.
-For example, node 2 reads its ID and port from `node-2.yaml` with this command.
+Start each node with its own file. For example, node 2 reads its name and port
+from `node-2.yaml`.
 
 ```bash
 .venv/bin/python -m vdb.service.main --config runs/local-playground/node-2.yaml
 ```
 
-### Check the setup
+If you change a node's name or port, also update its entry in `proxy.yaml`
+and restart the proxy.
 
-Open [the proxy status page](http://127.0.0.1:9000/status). Refresh it until you
-see `"up_nodes": 3`. The proxy checks each node's name and index before marking
-it `up`.
-
-Use [the demo query in Postman](#send-a-search) to send a search. Expect HTTP 200
-and ten neighbor IDs in `ids`. In the response headers, `X-Proxy-Node` shows
-which node answered.
-
-### Change a setting and rerun
-
-- To see round robin, stop the proxy with Ctrl+C, set `policy: round_robin`
-  in `proxy.yaml`, and start it again. Send a few searches and watch
-  `X-Proxy-Node` cycle through the three nodes.
-- With `health_p2c`, the proxy picks two ready nodes at random. It uses the
-  higher score if both scores are fresh and the gap is large enough. Otherwise,
-  the node with fewer active searches wins. A tie goes to the first node picked.
-- To check recovery, stop one node with Ctrl+C and refresh the status page
-  until the node shows `down`. The other two keep serving searches. Run the
-  stopped node's launch command again and watch it return to `up` with a new
-  `run_id`.
-- To change a node setting, stop that process, edit its YAML, and start it again.
-  If you change its ID or port, edit its entry in `proxy.yaml` and restart the
-  proxy too.
-
-When you're done, press Ctrl+C in each terminal. Every start gets a new folder
-under `runs/local-playground/logs/`. Open `manifest.json` first to check the
-settings and see whether shutdown completed. `requests.jsonl` records searches,
-the proxy's `nodes.jsonl` records nodes going up or down, and the node's
-`control.jsonl` records decisions about how many index lists to search.
+---
 
 ## API doc
 
-In Postman, save the addresses below as environment variables. Then
-`{{proxy}}/status` means `http://127.0.0.1:9000/status`. For Docker, set the
-variables to the published addresses and ports you can reach from Postman.
-Use the API paths below with either setup. The `url` shown in proxy status is
-the address the proxy uses to reach a node.
+Docker and the separate processes use the same local addresses. You can paste
+them into Postman or save them in a Postman environment. For example,
+`{{proxy}}/status` opens `http://127.0.0.1:9000/status`. If you publish Docker
+on different ports later, update the addresses in Postman.
 
-| Variable | Local value |
+| Postman variable | Address |
 |---|---|
 | `proxy` | `http://127.0.0.1:9000` |
 | `node1` | `http://127.0.0.1:8001` |
@@ -171,24 +242,27 @@ the address the proxy uses to reach a node.
 
 ### Proxy
 
-| Method and URL | Response |
+| Request | What it does |
 |---|---|
-| `GET {{proxy}}/health` | HTTP 200 when the proxy is accepting searches and at least one node is `up`. Otherwise HTTP 503. Fields are `ready`, `up_nodes`, `proxy_id`, and `proxy_run_id`. |
-| `GET {{proxy}}/status` | HTTP 200 even with zero nodes up. Includes the health fields, `schema_version`, active `policy`, expected `index_id`, and a `nodes` list. |
-| `POST {{proxy}}/search` | Chooses a verified node and makes one attempt. A verified reply keeps the node's HTTP status and body. The `X-Proxy-Node` header identifies the node that replied. |
+| `GET {{proxy}}/health` | Returns 200 when the proxy can accept searches and at least one node is ready. Otherwise returns 503. Look for `ready` and `up_nodes`. |
+| `GET {{proxy}}/status` | Shows the active routing policy, the expected index, and the state of each node, even when all nodes are down. |
+| `POST {{proxy}}/search` | Sends a query to one ready node and passes back its reply. The `X-Proxy-Node` response header names the node that answered. |
 
-Each entry in `nodes` has `node_id`, `url`, and `state` (`unverified`, `up`, or
-`down`). Use `reason` and `poll_failures` to see why a node is unavailable,
-`run_id` to spot a restart, and `inflight` to see how many searches it is
-handling through the proxy. Its last accepted score appears in `health`,
-with `health_seq`, `health_age_ms`, and `health_source`.
+In `/status`, look at `state` and `reason` to see whether a node is ready.
+`run_id` changes after a restart. `health` is the latest score the proxy
+accepted, `health_age_ms` is its age, and `inflight` counts active searches
+through that node. The `url` is the address the proxy uses to reach the node.
 
 ### Send a search
 
-In Postman, choose `POST` and enter `{{proxy}}/search`. You can also paste
-`http://127.0.0.1:9000/search` directly. Open **Body**, choose **raw**, then
-choose **JSON**. Check that the request header `Content-Type` is
-`application/json`. Paste the demo query below and click **Send**.
+1. In Postman, choose `POST` and enter `http://127.0.0.1:9000/search`.
+2. Open **Body**, choose **raw**, then choose **JSON**. Check that
+   `Content-Type` is `application/json`.
+3. Paste the query and click **Send**.
+
+This sample is for the demo index. Use a vector from your selected dataset
+when running a different index. For example, SIFT1M takes 128 numbers per
+query and the demo takes 16.
 
 ```json
 {
@@ -202,41 +276,38 @@ choose **JSON**. Check that the request header `Content-Type` is
 }
 ```
 
-Each query has two fields. Use a string of 1–128 characters for `request_id`
-and one number per index dimension in `vector`. The demo index needs 16
-numbers. Change `request_id` between sends to find each search in the logs.
-The same body works for direct node searches.
+Use 1–128 characters for `request_id`. Give each request a new ID so you can
+find it in the logs. A successful response contains ten neighbor `ids`, their
+`distances`, and `timing_ms` for the wait and search. It also includes
+`nprobe`, the number of index lists searched.
 
-A successful reply includes neighbor `ids`, `distances`, `nprobe` (how many
-index lists the node searched), and `timing_ms` for queue wait and search. The
-proxy passes through `X-Node-Run-Id` and, when the node has a health score,
-`X-Node-Health` and `X-Node-Health-Seq`.
+`X-Node-Run-Id` identifies the node's current run. If the node reports a health
+score, the reply also includes `X-Node-Health` and `X-Node-Health-Seq`.
 
-Proxy-generated search errors include `proxy_id`, `request_id` (or `null`), and
-`error.code` and `error.message`. Check the code to distinguish a busy node
-from a pool with zero ready nodes.
+If a search fails, read `error.code` and `error.message` in the response.
 
-| HTTP | Proxy error code | Meaning |
+| HTTP | Error code | What happened |
 |---|---|---|
-| 413 | `request_too_large` | The request body exceeds 1 MiB. |
-| 502 | `upstream_unreachable`, `upstream_failed`, `upstream_run_mismatch` | A connection failed, the exchange failed, or the reply's run ID was missing or unexpected. |
-| 503 | `no_available_node`, `proxy_busy`, `observation_failed` | Zero nodes are up, the selected node has zero proxy slots free, or the proxy has stopped admitting requests after a logging or background task failure. |
-| 504 | `upstream_timeout` | The node exchange exceeded a timeout. |
+| 413 | `request_too_large` | The query body exceeds 1 MiB. |
+| 502 | `upstream_unreachable`, `upstream_failed`, `upstream_run_mismatch` | The proxy couldn't reach the node, couldn't read its reply, or couldn't verify which node run sent it. |
+| 503 | `no_available_node`, `proxy_busy`, `observation_failed` | All nodes are unavailable, the chosen node has reached the proxy's request limit, or the proxy stopped taking requests after an internal failure. |
+| 504 | `upstream_timeout` | The node took too long to reply. |
 
-The proxy can also relay node errors, such as `422 invalid_query`,
-`415 unsupported_media_type`, and `503 queue_full`. See the
-[forwarding contract](design/distributed-routing-implementation.md#44-forwarding-post-search).
+The proxy can also pass along node errors such as `422 invalid_query`,
+`415 unsupported_media_type`, or `503 queue_full`. See the
+[proxy design](design/distributed-routing-implementation.md#44-forwarding-post-search)
+for the full response details.
 
 ### Search nodes
 
-Use `{{node1}}`, `{{node2}}`, or `{{node3}}` for direct checks.
+Use `node1`, `node2`, or `node3` in Postman to check a node directly.
 
-| Method and URL | Response |
+| Request | What it does |
 |---|---|
-| `GET {{node1}}/health` | HTTP 200 when the node is ready, otherwise 503. Includes node and run IDs, index ID, mode, and current `nprobe`. |
-| `GET {{node1}}/status` | Readiness, queue depth, counters, health score and sample sequence, and the latest controller decision summary. |
-| `GET {{node1}}/config` | Node identity, index manifest, search mode, `nprobe`, queue size, thread counts, and health and controller settings. |
-| `POST {{node1}}/search` | Searches this node using the same JSON body as the proxy. |
+| `GET {{node1}}/health` | Returns 200 when the node is ready to search and 503 while it is unavailable. |
+| `GET {{node1}}/status` | Shows the node's health, waiting requests, and recent activity. |
+| `GET {{node1}}/config` | Shows which index and settings the node is using. |
+| `POST {{node1}}/search` | Searches this node directly. Use the same JSON body as for the proxy. |
 
-See the [full search-node API](design/search-node-api.md) for field names and
-error details.
+See the [search-node API reference](design/search-node-api.md) for all fields
+and errors.

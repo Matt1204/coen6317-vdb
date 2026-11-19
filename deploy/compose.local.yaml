@@ -1,0 +1,141 @@
+# Compose starts one proxy and three search nodes on your computer.
+# The commands in the runbook pass deploy/.env to fill in values such as ${DATASET}.
+
+# Blocks starting with x- hold shared settings. & names a block, * refers to it,
+# and << copies its settings into the current block.
+x-image: &image
+  # Name the Python image that all four containers share.
+  image: coen6317-vdb:local
+  # Use the copy built on this machine.
+  pull_policy: never
+
+# A bind mount makes a file or folder on your computer available inside a container.
+# Here, source is relative to this YAML file. target is the path inside the container.
+x-assets: &assets
+  type: bind
+  source: ../assets
+  target: /srv/vdb/assets
+  # Protect the index files from changes by the containers.
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-runs: &runs
+  type: bind
+  # All four containers write logs here. Set TRIAL_ID and create its folder before starting.
+  source: ../runs/${TRIAL_ID:?Set TRIAL_ID in deploy/.env}
+  target: /srv/vdb/runs
+  bind:
+    # Fail if the folder is missing so a typo in the path is easy to catch.
+    create_host_path: false
+
+x-node: &node
+  <<: *image
+  # Give the node up to 70 seconds to finish work and save logs when Compose stops it.
+  stop_grace_period: 70s
+  volumes:
+    - *assets
+    - *runs
+    - type: bind
+      source: ../configs
+      target: /srv/vdb/configs
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  # Each service below starts a container. The three nodes load the same index
+  # and each has its own node ID and port on your computer.
+  node-1:
+    <<: *node
+    # Give node 1 up to half of a CPU core in the base setup.
+    cpus: 0.5
+    # command to run the service.
+    command:
+      - python
+      - -m
+      - vdb.service.main
+      - --config
+      # For example, DATASET=sift1m and MODE=fixed select configs/service-sift1m-fixed.yaml.
+      - configs/service-${DATASET}-${MODE}.yaml
+      - --node-id
+      - node-1
+      - --host
+      # Listen on the container's network so the proxy can reach this node.
+      - 0.0.0.0
+      - --port
+      - '8000'
+      - --faiss-threads
+      # Set how many CPU threads the FAISS search library can use.
+      - '${FAISS_THREADS}'
+    # Port mapping is host address:host port:container port. From your computer,
+    # 127.0.0.1:8001 reaches port 8000 in this container. Each container can use port 8000.
+    ports: ['127.0.0.1:8001:8000']
+
+  node-2:
+    <<: *node
+    command:
+      - python
+      - -m
+      - vdb.service.main
+      - --config
+      - configs/service-${DATASET}-${MODE}.yaml
+      - --node-id
+      - node-2
+      - --host
+      - 0.0.0.0
+      - --port
+      - '8000'
+      - --faiss-threads
+      - '${FAISS_THREADS}'
+    ports: ['127.0.0.1:8002:8000']
+
+  node-3:
+    <<: *node
+    command:
+      - python
+      - -m
+      - vdb.service.main
+      - --config
+      - configs/service-${DATASET}-${MODE}.yaml
+      - --node-id
+      - node-3
+      - --host
+      - 0.0.0.0
+      - --port
+      - '8000'
+      - --faiss-threads
+      - '${FAISS_THREADS}'
+    ports: ['127.0.0.1:8003:8000']
+
+  proxy:
+    <<: *image
+    # Build the shared image once using the project root (..) and its Dockerfile.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command:
+      - python
+      - -m
+      - vdb.proxy.main
+      - --config
+      - /srv/vdb/proxy.yaml
+      - --index-manifest
+      # The proxy uses this manifest to check that each node loaded the expected index.
+      - assets/derived/${DATASET}/index/index-manifest.json
+      - --policy
+      - '${POLICY}'
+    # Postman and other local clients send requests to the proxy on port 9000.
+    ports: ['127.0.0.1:9000:9000']
+    # Give the proxy up to 20 seconds to finish forwarding requests and save logs.
+    stop_grace_period: 20s
+    volumes:
+      - *assets
+      - *runs
+      - type: bind
+        # This file tells the proxy how to reach nodes by service name, such as http://node-1:8000.
+        source: ./proxy.local.yaml
+        target: /srv/vdb/proxy.yaml
+        read_only: true
+        bind:
+          create_host_path: false

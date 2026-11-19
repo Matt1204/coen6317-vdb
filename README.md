@@ -3,10 +3,10 @@
 Distributed vector-search course project. This branch provides the reusable CPU
 FAISS IVF-Flat core, fixed/adaptive FastAPI search node, multi-metric health score,
 and offline preparation/build/calibration/selection for SIFT1M, Deep1M and GloVe-100.
-The proxy routes searches across replicas. Use the
-[local playground runbook](docs/runbook.md) to start the proxy and three nodes
-and try their HTTP APIs. The [handoff guide](docs/handoff.md) covers the search
-node and dataset workflow.
+The proxy routes searches across replicas. Use the [runbook](docs/runbook.md)
+to start the proxy and three nodes in Docker Compose or in terminal tabs and
+try their HTTP APIs. The [handoff guide](docs/handoff.md) covers the search node
+and dataset workflow.
 
 ## Run the first search node
 
