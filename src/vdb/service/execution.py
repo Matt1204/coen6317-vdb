@@ -56,9 +56,10 @@ class ServiceRuntime:
         self.window = StatusWindow(config.controller.window_s if config.controller else config.status_window_s,
                                    config.health.budget_ms if config.health else None)
         self.status_sequence = 0
+        self.health_sample: dict | None = None
         self.executor = None
         self.dispatcher = None
-        self.sampler = None
+        self.health_refresher = None
         self.telemetry = None
         self.on_fatal = None
         self.stopped = False
@@ -88,7 +89,8 @@ class ServiceRuntime:
         self.started_at = datetime.now(timezone.utc).isoformat()
         loop = asyncio.get_running_loop()
         self.telemetry = Telemetry(self.config.output_root, self.run_id, self.config.telemetry,
-                                   lambda reason: loop.call_soon_threadsafe(self.fail, reason))
+                                   lambda reason: loop.call_soon_threadsafe(self.fail, reason),
+                                   label=self.config.node_id)
         try:
             await asyncio.to_thread(self.telemetry.start, self.manifest("starting"))
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vdb-search")
@@ -97,20 +99,20 @@ class ServiceRuntime:
             self.dispatcher.add_done_callback(self._dispatcher_done)
             self.ready, self.reason = True, None
             await asyncio.to_thread(self.telemetry.write_manifest, self.manifest("running"))
-            self.telemetry.emit("state", snapshot(self))
-            self.sampler = asyncio.create_task(self._sample(), name="vdb-state")
+            if self.config.health is not None:
+                self.health_sample = snapshot(self)
+                self.health_refresher = asyncio.create_task(self._refresh_health(), name="vdb-health")
+                self.health_refresher.add_done_callback(self._health_refresher_done)
             if self.config.mode == "adaptive":
                 self.controller_task = asyncio.create_task(run_controller(self), name="vdb-control")
                 self.controller_task.add_done_callback(self._controller_done)
         except BaseException:
             self.ready, self.reason = False, "not_ready"
             self.failure_reason = "startup_failed"
-            if self.dispatcher:
-                self.dispatcher.cancel()
-                await asyncio.gather(self.dispatcher, return_exceptions=True)
+            await self._cancel_background_tasks()
             if self.executor:
                 self.executor.shutdown(wait=False, cancel_futures=True)
-            if self.telemetry.directory.exists():
+            if self.telemetry.directory is not None:
                 await self.telemetry.close(self.manifest("failed"))
             raise
 
@@ -136,10 +138,21 @@ class ServiceRuntime:
         if not task.cancelled() and (task.exception() is not None or not self.stopped):
             self.fail("controller_failed")
 
-    async def _sample(self):
+    def _health_refresher_done(self, task):
+        if not task.cancelled() and (task.exception() is not None or not self.stopped):
+            self.fail("health_sampler_failed")
+
+    async def _refresh_health(self):
         while True:
-            await asyncio.sleep(1)
-            self.telemetry.emit("state", snapshot(self))
+            await asyncio.sleep(self.config.health_header_refresh_s)
+            # Replace the whole sample so the score, inputs, and sequence stay together.
+            self.health_sample = snapshot(self)
+
+    async def _cancel_background_tasks(self):
+        tasks = [task for task in (self.health_refresher, self.controller_task, self.dispatcher) if task is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     def new_context(self):
         self.counters["received"] += 1
@@ -278,16 +291,7 @@ class ServiceRuntime:
                 if task.state == "queued":
                     self.cancel_client(task, "shutdown")
             # Do not await/kill a hung native call. The CLI supervisor must exit.
-        if self.sampler:
-            self.sampler.cancel()
-            await asyncio.gather(self.sampler, return_exceptions=True)
-        if self.controller_task:
-            self.controller_task.cancel()
-            await asyncio.gather(self.controller_task, return_exceptions=True)
-        if self.dispatcher:
-            self.dispatcher.cancel()
-            await asyncio.gather(self.dispatcher, return_exceptions=True)
+        await self._cancel_background_tasks()
         if self.executor:
             self.executor.shutdown(wait=False, cancel_futures=True)
-        self.telemetry.emit("state", snapshot(self))
         await self.telemetry.close(self.manifest("failed" if self.failure_reason else "complete"))

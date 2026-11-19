@@ -30,6 +30,7 @@ async def serve(config_path):
 
 def check(args):
     from vdb.service.config import load_config
+    from vdb.service.telemetry import find_service_run
     config = load_config(args.config)
     # The child sets numerical thread limits via create_server; the parent only
     # computes correctness references and makes no timing comparisons.
@@ -100,7 +101,7 @@ def check(args):
             raise RuntimeError("Node did not drain: " + output)
         if process.returncode != 0:
             raise RuntimeError("Node exited unsuccessfully: " + output)
-    directory = Path(config.output_root) / health["service_run_id"]
+    directory = find_service_run(config.output_root, health["service_run_id"])
     manifest = read_json(directory / "manifest.json")
     records = [json.loads(line) for line in (directory / "requests.jsonl").read_text().splitlines()]
     if manifest["status"] != "complete" or len(records) != len(checks) or any(r["state"] != "completed" for r in records):

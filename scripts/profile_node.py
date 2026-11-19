@@ -102,6 +102,7 @@ def summary(rows):
 def main(args):
     from vdb.offline.artifacts import load_prepared, read_json, write_json
     from vdb.service.config import load_config
+    from vdb.service.telemetry import find_service_run
     config = load_config(args.config)
     prepared = load_prepared(args.prepared)
     output = Path(args.output)
@@ -139,7 +140,7 @@ def main(args):
         text, _ = process.communicate(input="stop\n", timeout=config.shutdown_grace_s * 2 + 10)
         if process.returncode:
             raise RuntimeError("Profile node failed; see server-console.log")
-        directory = Path(config.output_root) / health["service_run_id"]
+        directory = find_service_run(config.output_root, health["service_run_id"])
         manifest = read_json(directory / "manifest.json")
         server_rows = [json.loads(line) for line in (directory / "requests.jsonl").read_text().splitlines()]
         decisions = [json.loads(line) for line in (directory / "control.jsonl").read_text().splitlines()]

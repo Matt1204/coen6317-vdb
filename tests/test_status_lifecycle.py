@@ -40,8 +40,8 @@ def test_config_paths_are_relative_to_yaml(artifact_factory, tmp_path):
 def test_bounded_telemetry_fails_without_blocking(tmp_path):
     failures = []
     writer = Telemetry(tmp_path, "test", TelemetryConfig(buffer_records=1, batch_records=1), failures.append)
-    assert writer.emit("state", {"n": 1})
-    assert not writer.emit("state", {"n": 2})
+    assert writer.emit("requests", {"n": 1})
+    assert not writer.emit("requests", {"n": 2})
     assert writer.failed.is_set() and failures == ["telemetry_buffer_full"]
 
 

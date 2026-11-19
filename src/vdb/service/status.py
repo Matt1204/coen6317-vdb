@@ -43,6 +43,28 @@ class StatusWindow:
         }
 
 
+def _live_fields(runtime):
+    return {
+        "ready": runtime.ready,
+        "accepting": runtime.ready,
+        "reason": runtime.reason,
+        "current_nprobe": runtime.current_nprobe,
+        "policy_version": runtime.policy_version,
+        "counters": dict(runtime.counters),
+        "rejected_by_code": dict(runtime.rejected_by_code),
+        "last_control_reason": runtime.last_decision["reason"] if runtime.last_decision else None,
+        "overload_at_floor": bool(runtime.last_decision and runtime.last_decision["overload_at_floor"]),
+    }
+
+
+def current_status(runtime):
+    sample = runtime.health_sample
+    if sample is None:
+        return snapshot(runtime)
+    # Readiness, policy, and counts can change between health samples.
+    return sample | _live_fields(runtime)
+
+
 def snapshot(runtime):
     now = runtime.now_ns()
     runtime.status_sequence += 1
@@ -57,9 +79,7 @@ def snapshot(runtime):
         "sequence": runtime.status_sequence,
         "sampled_at_utc": datetime.now(timezone.utc).isoformat(),
         "sampled_ns": now,
-        "ready": runtime.ready,
-        "accepting": runtime.ready,
-        "reason": runtime.reason,
+        **_live_fields(runtime),
         "queue_depth": runtime.queue.qsize(),
         "queue_capacity": runtime.config.queue_capacity,
         "worker_busy": active is not None,
@@ -68,17 +88,9 @@ def snapshot(runtime):
         # executor scheduling and is deliberately not named native search time.
         "active_dispatch_elapsed_ms": (now - active.context.dispatched_ns) / 1e6 if active else None,
         "mode": runtime.config.mode,
-        "current_nprobe": runtime.current_nprobe,
         "candidate_nprobes": runtime.config.controller.candidate_nprobes if runtime.config.controller else [runtime.current_nprobe],
         "quality_floor": runtime.selection["quality_floor"] if runtime.selection else None,
-        "policy_version": runtime.policy_version,
         "recent": runtime.window.snapshot(now),
-        "counters": dict(runtime.counters),
-        "rejected_by_code": dict(runtime.rejected_by_code),
-        "health_score": None,
-        "health_metric_version": None,
-        "last_control_reason": runtime.last_decision["reason"] if runtime.last_decision else None,
-        "overload_at_floor": bool(runtime.last_decision and runtime.last_decision["overload_at_floor"]),
     }
     health = health_score(state, runtime.config.health)
     state.update(health_score=health["score"], health_metric_version=health["version"],

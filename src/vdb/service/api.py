@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
 from .models import Reply
-from .status import snapshot
+from .status import current_status
 
 
 def create_app(runtime):
@@ -45,7 +45,7 @@ def create_app(runtime):
 
     @app.get("/status")
     async def status():
-        return snapshot(runtime)
+        return current_status(runtime)
 
     async def disconnected(request):
         while True:
@@ -83,7 +83,12 @@ def create_app(runtime):
                             runtime.cancel_client(task)
                             return JSONResponse({}, status_code=499)
                         reply = task.result_future.result()
-            return JSONResponse(reply.body, status_code=reply.status)
+            headers = {"X-Node-Run-Id": runtime.run_id}
+            sample = runtime.health_sample
+            if sample is not None:
+                headers["X-Node-Health"] = f"{sample['health_score']:.2f}"
+                headers["X-Node-Health-Seq"] = str(sample["sequence"])
+            return JSONResponse(reply.body, status_code=reply.status, headers=headers)
         except (ClientDisconnect, asyncio.CancelledError):
             if task:
                 runtime.cancel_client(task)

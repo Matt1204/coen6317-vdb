@@ -271,7 +271,7 @@ src/vdb/
     models.py      # RequestContext, SearchTask, WorkerOutcome, Reply
     main.py        # CLI, composition, process lifecycle
     api.py         # HTTP handlers and disconnect observation
-    execution.py   # FIFO, dispatcher, task finalization, one-second sampler
+    execution.py   # FIFO, dispatcher, task finalization, health sampling
     control.py     # validate_selection, evaluate, run_controller
     status.py      # StatusWindow and the /status snapshot
     health.py      # weighted-pressure-v1 score
@@ -477,7 +477,7 @@ Return ready, node_id, service_run_id, index_id, mode, current_nprobe, and nulla
 `current_nprobe` and `policy_version` live on `ServiceRuntime`. `policy_version` increments only when nprobe changes.
 
 - No hidden sample-count cap or nprobe filtering.
-- Prune on insertion and snapshots; fixed mode also prunes during state sampling.
+- Prune on insertion and when taking a snapshot for health, status, or control.
 - No cross-thread locks required for event-loop-owned state.
 
 ### 8.6 Telemetry — `service/telemetry.py`
@@ -491,12 +491,14 @@ Return ready, node_id, service_run_id, index_id, mode, current_nprobe, and nulla
 | `close(final_manifest) -> awaitable` | Stop the writer, drain, flush/close, and write the final manifest |
 | `fail(reason)` | Latch once; the runtime callback stops admission |
 
-- The one-second state sampler is `ServiceRuntime._sample`. It calls `telemetry.emit("state", snapshot)`.
 - Batch on record count or flush interval, whichever comes first. Writer owns JSON encoding/file IO; no per-record fsync or request/decision sampling.
 - Overflow is detected by emit; writer IO failure reaches the event loop through a thread-safe callback.
 - On either failure, stop admission and mark incomplete where possible. Do not report the failure through the broken log buffer.
 
 ## 9. Observation file schemas
+
+Each node writes to a folder named for its node ID and UTC start time under
+`output_root`. The manifest records the original node ID and `service_run_id`.
 
 Every JSONL record has `schema_version=1`, `service_run_id`, and process-wide increasing `event_seq`. Time fields ending `_ns` are service-relative offsets; durations ending `_ms` are milliseconds. Null means the event did not occur or was not observed, never zero. Emit finite JSON numbers only.
 
@@ -505,7 +507,6 @@ Every JSONL record has `schema_version=1`, `service_run_id`, and process-wide in
 | `manifest.json` | Startup; atomically updated at shutdown | Run ID, UTC start/end, status, failure reason, resolved config, index metadata/checksum, software/hardware/thread information, source revision/dirty flag, final counters, observation completeness |
 | `requests.jsonl` | One terminal row per search invocation | observation_id, nullable request_id, all Section 3 timestamps, queue_ms/search_ms/service_ms, nprobe_used, result_count, queue_depth_after_enqueue, state, error_code, intended http_status, client_cancelled, cancellation_reason |
 | `control.jsonl` | Every adaptive decision, including hold | scheduled_ns, decision_ns, window bounds, samples, p95_ms, health_score, health_components, algorithm, old/new_nprobe, policy_version, reason, cooldown_remaining_s, overload_at_floor, accepting |
-| `state.jsonl` | Every second, plus startup/shutdown | sampled_ns, queue_depth, worker_busy, current_nprobe, cumulative counters below |
 
 **Record semantics**
 

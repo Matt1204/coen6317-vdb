@@ -3,8 +3,10 @@
 Distributed vector-search course project. This branch provides the reusable CPU
 FAISS IVF-Flat core, fixed/adaptive FastAPI search node, multi-metric health score,
 and offline preparation/build/calibration/selection for SIFT1M, Deep1M and GloVe-100.
-The proxy and final distributed research evaluation belong to the integration phase.
-Start with [the handoff guide](docs/handoff.md) for the teammate-facing workflow.
+The proxy routes searches across replicas. Use the
+[local playground runbook](docs/runbook.md) to start the proxy and three nodes
+and try their HTTP APIs. The [handoff guide](docs/handoff.md) covers the search
+node and dataset workflow.
 
 ## Run the first search node
 
@@ -17,24 +19,26 @@ py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.lock
 .venv/Scripts/python -m pip install -e . --no-deps
 .venv/Scripts/python scripts/make_demo_index.py --output assets/demo
-.venv/Scripts/python -m vdb.service.main --config configs/service-fixed.example.yaml
+.venv/Scripts/python -m vdb.service.main --config configs/service-local.example.yaml
 ```
 
-The demo creates 512 synthetic 16-dimensional vectors; it is an integration
-fixture, not an additional benchmark dataset. It refuses to overwrite existing
-artifacts. The service loads the saved index at startup and listens on port 8000.
+The demo creates 512 synthetic 16-dimensional vectors and measures the search
+settings used by the adaptive template. For an existing demo index that needs a
+selection, run the generator with `--selection-only --output assets/demo`. The
+service loads the index and selection at startup and listens on port 8001.
 
 In a second terminal:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/search -ContentType application/json -InFile assets/demo/query.json
-Invoke-RestMethod http://127.0.0.1:8000/status
+Invoke-RestMethod http://127.0.0.1:8001/health
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8001/search -ContentType application/json -InFile assets/demo/query.json
+Invoke-RestMethod http://127.0.0.1:8001/status
 ```
 
-Stop with Ctrl+C. Each service run writes a fresh directory under `runs/` with
-`manifest.json`, `requests.jsonl`, `state.jsonl`, and an empty `control.jsonl`
-in fixed mode. A complete run is marked only after draining work and closing logs.
+Stop with Ctrl+C. Each service run writes a folder such as
+`runs/node-1-2026-11-19_19-30-00.123456Z/` using its node ID and UTC start time.
+It contains `manifest.json`, `requests.jsonl`, and `control.jsonl` (empty in fixed
+mode). A run is marked complete after draining work and closing logs.
 An interrupted or failed run must not be treated as a complete experiment.
 
 ## Test
@@ -119,7 +123,7 @@ To generate fresh configurations after a new calibration, run:
 
 Run datasets one at a time for comparable timings. Calibration records every
 query/probe/round, uses a persistent search thread and keeps evaluation queries
-held out. Redis publishing and proxy routing remain outside this branch's scope.
+held out.
 
 ## Project design
 

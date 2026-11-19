@@ -1,0 +1,31 @@
+# Adaptive settings for the synthetic demo. Copy within configs/ to keep paths valid.
+node_id: node-1  # Give each replica a distinct ID, such as node-1, node-2, or node-3.
+# Use the index file and manifest from the same build. Replicas share both.
+index:
+  path: ../assets/demo/index.faiss
+  manifest_path: ../assets/demo/index-manifest.json
+http:
+  host: 127.0.0.1  # Use 127.0.0.1 for local access or 0.0.0.0 to listen on all interfaces.
+  port: 8001  # Match the proxy entry. The other replicas use 8002 and 8003.
+mode: adaptive  # Let the controller adjust how many index lists each search checks.
+initial_nprobe: 5  # Starting number of index lists to check per search.
+queue_capacity: 32  # Maximum waiting searches. Try 1, 8, or 32.
+faiss_threads: 1  # Thread limit for a FAISS search. Try 1, 2, or 4.
+blas_threads: 1  # Thread limit for math libraries. Try 1 or 2.
+output_root: ../runs  # Log location relative to this file. Try ../runs/smoke-01.
+status_window_s: 10.0  # Seconds of recent activity to include in fixed mode. Try 2.0 or 10.0.
+shutdown_grace_s: 30.0  # Seconds to wait in each shutdown step. Try 5.0 or 30.0.
+
+selection_path: ../assets/demo/selection/selection.json
+health: {budget_ms: 100.0}  # Local budget in milliseconds for queue wait plus search.
+# health_header_refresh_s: 0.1  # Seconds between health samples. Default 0.1. Try 0.25.
+
+controller:
+  algorithm: health
+  candidate_nprobes: [5, 6, 7, 8]
+  window_s: 2.0  # Seconds of recent outcomes used for the decision.
+  interval_s: 0.5  # Seconds between decisions.
+  min_samples: 20  # Wait for at least this many outcomes in the window.
+  cooldown_s: 1.0  # Wait this long after changing nprobe.
+  lower_health: 70.0  # Move down one nprobe step when the score drops below this.
+  upper_health: 90.0  # Move up one nprobe step when the score rises above this.

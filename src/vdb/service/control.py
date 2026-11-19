@@ -59,8 +59,10 @@ def evaluate(config, status, current, last_change_ns, now_ns):
             else:
                 reason = "up" if position < len(probes) - 1 else "at_ceiling"
                 next_probe = probes[min(len(probes) - 1, position + 1)]
-    return {"decision_ns": now_ns, "window_start_ns": now_ns - int(config.window_s * 1e9),
-            "window_end_ns": now_ns, "samples": samples, "p95_ms": p95, "health_score": score,
+    # The window ends when the node measured load, even if the decision comes later.
+    sampled_ns = status.get("sampled_ns", now_ns)
+    return {"decision_ns": now_ns, "window_start_ns": sampled_ns - int(config.window_s * 1e9),
+            "window_end_ns": sampled_ns, "samples": samples, "p95_ms": p95, "health_score": score,
             "algorithm": config.algorithm, "old_nprobe": current, "new_nprobe": next_probe,
             "reason": reason, "cooldown_remaining_s": remaining,
             "overload_at_floor": reason == "at_floor"}
@@ -72,11 +74,12 @@ async def run_controller(runtime):
     scheduled = runtime.now_ns() + interval
     while True:
         await asyncio.sleep(max(0, scheduled - runtime.now_ns()) / 1e9)
+        state = runtime.health_sample or snapshot(runtime)
         now = runtime.now_ns()
-        state = snapshot(runtime)
         decision = evaluate(config, state, runtime.current_nprobe, runtime.last_change_ns, now)
         decision["scheduled_ns"] = scheduled
-        decision["accepting"] = state["accepting"]
+        decision["status_sequence"] = state["sequence"]
+        decision["accepting"] = runtime.ready
         decision["health_components"] = state["health_components"]
         if decision["new_nprobe"] != runtime.current_nprobe:
             runtime.current_nprobe = decision["new_nprobe"]

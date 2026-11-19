@@ -82,10 +82,16 @@ are not cleared after a change. The health/latency status window in adaptive mod
 is controller.window_s; fixed nodes use status_window_s.
 
 Ticks begin interval_s after readiness, use actual time, and skip missed ticks.
+When health is configured, one sampler updates the score and its inputs every
+`health_header_refresh_s` seconds (default `0.1`). At each tick, the controller
+reads the latest sample. Latency control uses its latency window and health
+control uses its score and outcome window. A latency controller on a node
+without health takes a fresh snapshot at each tick.
 Each search snapshots nprobe at dispatch; a later tick cannot change in-flight
 work. Every decision, including holds, is written to control.jsonl with inputs,
-old/new settings, reason, timing and whether admission was open. Fixed runs leave
-that file empty. `/status` includes policy_version, last_control_reason and
+old/new settings, reason, timing and whether admission was open. The log records
+the sample's `status_sequence` and window bounds alongside the decision time.
+Fixed runs leave that file empty. `/status` includes policy_version, last_control_reason and
 overload_at_floor. These are observations, not admission guarantees.
 
 ## Development configuration generation
