@@ -3,34 +3,12 @@
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
-from typing import Literal
 
 import faiss
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .manifest import IndexManifest
 from .preprocessing import prepare_vectors
-
-
-class IndexManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    schema_version: Literal[1]
-    index_id: str = Field(min_length=1)
-    index_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    index_type: Literal["ivf_flat"]
-    dimension: int = Field(gt=0)
-    vector_count: int = Field(ge=10)
-    nlist: int = Field(gt=0)
-    metric: Literal["l2", "inner_product"]
-    normalization: Literal["none", "l2_unit"]
-    id_mapping: Literal["base_row_zero_based"]
-    dataset_id: str = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def check_identity(self):
-        if self.index_id != "sha256:" + self.index_sha256:
-            raise ValueError("index_id must identify the serialized index checksum")
-        return self
 
 
 @dataclass(frozen=True)

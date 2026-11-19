@@ -223,17 +223,17 @@ The selection is an input to service configuration, not a new service startup fo
 
 ## 6. Implementation responsibilities
 
-Use Python, NumPy, CPU FAISS, h5py, and YAML parsing. The local checks used Python 3.12.7, NumPy 2.5.4, h5py 3.16.0, and FAISS 1.15.1. Pin one tested environment for offline and online code; these verification versions are a working reference, not a requirement to upgrade another working environment.
+Use Python, NumPy, CPU FAISS, h5py, and YAML parsing. The locked libraries are NumPy 2.5.4, h5py 3.16.0, and FAISS 1.16.0. Pin one tested environment for offline and online code; these lock versions are the current reference, not a requirement to upgrade another working environment.
 
 | Module | Interfaces and responsibility |
 |---|---|
 | `offline/main.py`, `config.py` | Parse commands/YAML, validate command-specific fields, configure native thread environment before numerical imports, compose stages; no search logic |
 | `offline/datasets.py` | `open_source(profile, path) -> DatasetSource`; expose shape metadata and raw `read_base(ids_or_slice)`, `read_training(ids)`, `read_queries(ids)`, `read_ground_truth(ids)`; preserve row IDs and ordering |
-| `offline/prepare.py` | `prepare(config) -> PreparedDataset`; structural validation, source hashes, deterministic split, query/answer exports, sampled exact verification |
+| `offline/prepare.py` | `prepare(config) -> output directory`; structural validation, source hashes, deterministic split, query/answer exports, sampled exact verification |
 | `offline/artifacts.py` | Read/write manifests, identities, checksums, and stage status; `load_prepared(path)` verifies completed files and exposes raw query/answer arrays plus split IDs |
-| `offline/build.py` | `build(config, prepared) -> IndexArtifact`; recheck source hashes, sample training rows, train/add/save a CPU IVF-Flat index with matching flat coarse quantizer, verify via shared core; owns no online policy |
-| `offline/calibrate.py` | `calibrate(config, prepared, index) -> CalibrationArtifact`; persistent search thread, saved orders, warm-up, timed calls, raw records and summaries |
-| `offline/select.py` | `select(config, calibration) -> Selection`; pure threshold/subset checks and selection output; no new searches or evaluation queries |
+| `offline/build.py` | `build(config) -> output directory`; loads the prepared stage itself, rechecks source hashes, samples training rows, trains/adds/saves a CPU IVF-Flat index with a matching flat coarse quantizer, and verifies it through the shared core |
+| `offline/calibrate.py` | `calibrate(config) -> output directory`; loads the prepared data and index itself; persistent search thread, saved orders, warm-up, timed calls, raw records and summaries |
+| `offline/select.py` | `select(config) -> output directory`; reads the calibration stage itself; threshold and subset checks only; no new searches or evaluation queries |
 | `search_core/index.py` | Existing `load_index`, `prepare_query`, and `search` contract in [online service Section 8.1](online-search-service.md#81-search-core--search_coreindexpy); reused directly |
 | `search_core/preprocessing.py` | `prepare_vectors(rows, normalization) -> contiguous float32 matrix`; copy before transforming, validate finite values, normalize only for `l2_unit`, reject zero norms; query preparation delegates here |
 | `metrics.py` | Pure `recall_at_10(ids, truth_ids)` and nearest-rank percentile functions, reusable by the future runner; no dataset/service dependencies |
@@ -250,9 +250,9 @@ Use Python, NumPy, CPU FAISS, h5py, and YAML parsing. The local checks used Pyth
 
 ## 7. Development order and completion checks
 
-Build the full SIFT path first: source reader → prepared dataset → saved index → shared-core search → calibration → selection. Then connect the fixed nprobe service and minimal runner. Extend the same offline interfaces to Deep and GloVe; do not create separate calibration implementations.
+The four commands are implemented for SIFT1M, Deep1M, and GloVe-100, and the fixed/adaptive node loads their indexes. The distributed experiment runner is still separate. Do not create a separate calibration implementation per dataset.
 
-Before considering this subsystem implemented, verify:
+The implemented checks are:
 
 - Small fixtures catch malformed dimensions, nonfinite vectors, invalid ground-truth IDs, zero norms, and query/answer row misalignment. Fixtures with a smaller base generate their own answers.
 - The saved split is reproducible, disjoint, exhaustive, and never trains the index from query rows.
@@ -262,4 +262,4 @@ Before considering this subsystem implemented, verify:
 - A selection rejects unmeasured/below-target values and incomplete calibration. A one-value selection is flagged.
 - A real SIFT run completes all four commands; the unchanged service loader can load its index, and query/answer IDs remain aligned for the runner.
 
-Full-dataset calibration results and numerical service-control choices are later experimental outputs. Completing the code does not establish that adaptive nprobe mode improves the final results.
+Development calibration results are recorded in the [handoff validation](../validation/search-node-handoff.md). Controller budgets and thresholds remain development parameters. Completing the code does not establish that adaptive nprobe mode improves the final results.

@@ -1,0 +1,32 @@
+
+# Local smoke setup for three search nodes on the demo index.
+proxy_id: proxy-1  # Name shown in status and run logs, such as proxy-1 or local-proxy.
+host: 127.0.0.1  
+port: 9000  
+policy: health_p2c # "round_robin" or "health_p2c"
+seed: 20261116  # Integer that seeds the node sampling order. Try 1 or 20261116.
+
+# Match each id and HTTP address to its running node. Use a unique id and address per entry.
+nodes:
+  - {id: node-1, url: "http://127.0.0.1:8001"}
+  - {id: node-2, url: "http://127.0.0.1:8002"}
+  - {id: node-3, url: "http://127.0.0.1:8003"}
+
+poll:
+  interval_ms: 300  # Milliseconds between polling each node's health status.
+  timeout_ms: 250 
+  down_after_failures: 3  # Consecutive failed polls before marking a node "down".
+
+# Enable health on the nodes to compare scores. Missing, old, or close scores use active request counts.
+health:
+  stale_after_ms: 500  # Score age limit since the proxy received it. Try 250 or 500 ms.
+  deadband: 5.0  # Score gaps at or below this count as close. Use 0 to 100 points.
+
+upstream:
+  connect_timeout_ms: 100  # Milliseconds to open a node connection. Try 100 or 250.
+  request_timeout_ms: 2000  # Milliseconds to send the query and read the full reply. Try 500 or 2000.
+  max_connections_per_node: 128  # Requests the proxy can send to one node at once.
+  max_keepalive_connections_per_node: 32  # Max idle connections per node.
+
+output_root: ../runs
+

@@ -13,13 +13,13 @@ Status: implementation specification. Experimental parameter values require cali
 
 - **Project context:** start with the [project overview](overview.md).
 - **Teammates:** read Sections 1–4 for the subsystem boundary, execution model, and control loop.
-- **Coding agents:** read the entire document. Sections 5–10 define configuration, module contracts, observation records, and process lifecycle.
+- **Coding agents:** read the entire document for the latency-baseline queue, worker, and records. Implemented additions—`/status`, `/config`, health mode, and selection binding—are in the API and health documents named above.
 - This document defines the online service. Dataset preparation, workload generation, experimental phases, and final evaluation belong to other subsystems.
 - The earlier design draft is absent from this checkout. Local input artifact inventory: [datasets](../datasets.md). Where earlier draft wording is ambiguous, this document defines the service contract.
 
 ## 1. Purpose and scope
 
-The service searches one immutable FAISS IVF-Flat index. It either uses a fixed `nprobe` or adjusts `nprobe` from recent service latency. Both modes use the same HTTP path, queue, search implementation, and request instrumentation.
+The service searches one immutable FAISS IVF-Flat index. It uses a fixed `nprobe`, or adjusts `nprobe` from recent service latency or from the health score. All three modes use the same HTTP path, queue, search implementation, and request instrumentation. Section 4 specifies the latency algorithm. Health mode is specified in [health and control](health-and-control.md).
 
 | In scope | Outside this subsystem |
 |---|---|
@@ -188,7 +188,7 @@ Controller fields are under `controller` in the configuration; `initial_nprobe` 
 | `lower_ms`, `upper_ms` | Hold within this service-latency range; lower_ms < upper_ms |
 | `cooldown_s` | Minimum time between actual setting changes |
 
-State: `current_nprobe = initial_nprobe`, `last_change_ns = null`. Fixed mode never changes the setting and has no controller timer.
+State: `current_nprobe = initial_nprobe`, `last_change_ns = null`, `policy_version = 1`. These fields live on `ServiceRuntime`. Fixed mode never changes the setting and has no controller timer. Health mode replaces `lower_ms`/`upper_ms` with `lower_health`/`upper_health`. The numbers in the worked example below illustrate this loop. Checked-in development configs use the generated values in [health and control](health-and-control.md).
 
 ### How the loop works
 
@@ -258,20 +258,24 @@ At 6s, the window contains completions in `(2s,6s]`. One request enqueued at 5.9
 
 ## 5. Implementation layout and dependencies
 
-Proposed package structure:
+Package structure:
 
 ```text
 src/vdb/
   search_core/
-    index.py       # IndexManifest, SearchCore, preparation and search
+    index.py          # IndexManifest, SearchCore, load_index, search
+    preprocessing.py  # prepare_vectors, shared by index build and queries
+  metrics.py          # nearest_rank, recall_at_10
   service/
     config.py      # Validated configuration
-    models.py      # Task, result, observation and record types
+    models.py      # RequestContext, SearchTask, WorkerOutcome, Reply
     main.py        # CLI, composition, process lifecycle
     api.py         # HTTP handlers and disconnect observation
-    execution.py   # FIFO, dispatcher, task finalization
-    control.py     # PolicyState, ObservationWindow, controller
-    telemetry.py   # Record schemas, writer, state sampling
+    execution.py   # FIFO, dispatcher, task finalization, health sampling
+    control.py     # validate_selection, evaluate, run_controller
+    status.py      # StatusWindow and the /status snapshot
+    health.py      # weighted-pressure-v1 score
+    telemetry.py   # Bounded writer thread
 ```
 
 Dependencies: Python, NumPy, CPU FAISS, FastAPI/Starlette, Uvicorn, and YAML parsing; pin versions after a compatibility smoke test. Use async routes, one Uvicorn worker, and no reload. No runtime dependency on runner or dataset loaders.
@@ -294,7 +298,7 @@ Require a FAISS index file plus a JSON manifest. The offline subsystem must prod
 | `id_mapping` | `base_row_zero_based` for version 1 |
 | `dataset_id` | Dataset artifact identifier |
 
-Validate the manifest against the loaded index before readiness. Version 1 accepts only CPU IVF-Flat with a matching flat coarse quantizer and zero-based row IDs; reject wrappers and alternate mappings. Offline preparation defines metric and normalization; never infer them from a dataset name. Cosine-style search requires unit-normalized base/query vectors and inner product. The downloaded Deep artifact's metric remains an offline verification task.
+Validate the manifest against the loaded index before readiness. Version 1 accepts only CPU IVF-Flat with a matching flat coarse quantizer and zero-based row IDs; reject wrappers and alternate mappings. Offline preparation defines metric and normalization; never infer them from a dataset name. Cosine-style search requires unit-normalized base/query vectors and inner product. Offline verification treats CUHK Deep1M as L2 with no normalization.
 
 ### Service configuration
 
@@ -302,6 +306,7 @@ Paths are resolved relative to the YAML file. Reject unknown keys. All calibrate
 
 | Field | Validation / default |
 |---|---|
+| `node_id` | Required string, 1–128 characters |
 | `index.path`, `index.manifest_path` | Existing readable files |
 | `http.host`, `http.port` | Defaults `127.0.0.1`, `8000` |
 | `mode` | Required: `fixed` or `adaptive` |
@@ -309,10 +314,15 @@ Paths are resolved relative to the YAML file. Reject unknown keys. All calibrate
 | `queue_capacity` | Required positive integer |
 | `faiss_threads` | Required positive integer |
 | `blas_threads` | Required positive integer |
+| `status_window_s` | Finite >0; default 10. Fixed mode uses it for the status window. Adaptive mode uses `controller.window_s` for that window. |
+| `selection_path` | Required in adaptive mode. Optional in fixed mode. Startup verifies the selection checksum, index/dataset identity, recall floor, and configured candidates. |
+| `health` | Required when `controller.algorithm` is `health`. `budget_ms` > 0. Weights are nonnegative and must sum to 1. |
+| `controller.algorithm` | Adaptive only: `latency` or `health` |
 | `controller.candidate_nprobes` | Adaptive only; sorted unique nonempty integers in [1,nlist], containing initial_nprobe |
 | `controller.window_s`, `interval_s` | Adaptive only; finite >0 |
 | `controller.min_samples` | Adaptive only; integer ≥1 |
-| `controller.lower_ms`, `upper_ms` | Adaptive only; finite 0≤lower_ms<upper_ms |
+| `controller.lower_ms`, `upper_ms` | Latency algorithm only; finite, 0≤lower_ms<upper_ms. Rejected on a health controller. |
+| `controller.lower_health`, `upper_health` | Health algorithm only; finite, 0≤lower_health<upper_health≤100. Rejected on a latency controller. |
 | `controller.cooldown_s` | Adaptive only; finite ≥0 |
 | `output_root` | Writable parent; create a new service-run directory, never overwrite |
 | `telemetry.buffer_records` | Positive integer; operational default 10000 |
@@ -372,7 +382,9 @@ No automatic retry, caching, or deduplication. Invalid/reused request IDs do not
 
 ### GET /health
 
-Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reason. Use 200 when ready, otherwise 503; queue fullness alone does not affect readiness. Initialization fields may be null. No state mutation or search telemetry. Before the port opens, connection refusal also means not ready.
+Return ready, node_id, service_run_id, index_id, mode, current_nprobe, and nullable reason. Use 200 when ready, otherwise 503; queue fullness alone does not affect readiness. No state mutation or search telemetry. Before the port opens, connection refusal also means not ready.
+
+`GET /config` and `GET /status` are implemented. Their fields, and the `node_id` and `policy_version` fields added to search responses, are specified in [search-node API](search-node-api.md).
 
 ## 8. Module contracts
 
@@ -398,11 +410,11 @@ Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reaso
 
 | Type | Fields |
 |---|---|
-| `RequestContext` | observation_id, nullable request_id, phase timestamps, client_cancelled, cancellation_reason, finalized |
-| `SearchTask` | context, prepared_query, state, nullable nprobe_used, result_future |
-| `WorkerOutcome` | CoreResult or structured error, search_started_ns, search_finished_ns |
-| `SearchObservation` | search_finished_ns, observation_added_ns, service_ms, nprobe_used |
-| `Decision` | scheduled_ns, decision_ns, window_start_ns, samples, nullable p95_ms, old/new_nprobe, reason, cooldown_remaining_s |
+| `RequestContext` | observation_id, nullable request_id, phase timestamps, nprobe_used, policy_version_used, queue_depth_after_enqueue, client_cancelled, cancellation_reason, finalized |
+| `SearchTask` | context, prepared_query, result_future, state. State starts as `queued`. Applied nprobe is stored on the context, not on the task. |
+| `WorkerOutcome` | result, error_code, search_started_ns, search_finished_ns |
+| Status window sample | Not a class. `StatusWindow` stores `(finished_ns, queue_ms, search_ms)` plus separate terminal outcomes. |
+| Decision record | Dict returned by `evaluate`, not a class. `run_controller` adds `scheduled_ns`. Fields include decision_ns, window bounds, samples, nullable p95_ms, health_score, algorithm, old/new_nprobe, reason, cooldown_remaining_s, overload_at_floor. |
 | `ServiceRuntime` | config, metadata, run ID/clock origin, readiness, execution engine, policy, window, telemetry, counters |
 
 | State transition | Trigger |
@@ -421,12 +433,12 @@ Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reaso
 
 | Interface | Contract |
 |---|---|
-| `try_submit(context, prepared_query) -> SearchTask or AdmissionError` | Check accepting; put_nowait; record enqueue time/depth and counters without await |
+| `try_submit(context, prepared_query) -> SearchTask or Reply` | Check accepting; put_nowait; record enqueue time/depth and counters without await. A `Reply` is an admission rejection. |
 | `dispatch_loop() -> awaitable` | Sole consumer; skip canceled entries; snapshot policy; submit, await, and finalize one search at a time |
 | `cancel_client(task, reason)` | Mark cancellation; finalize queued task; never cancel native work |
 | `finalize(context/task, outcome)` | Guard exactly once; update counters, emit terminal record, resolve result future |
 | `stop_accepting(reason)` | Disable admission |
-| `wait_idle() -> awaitable` | Wait for queue accounting and no dispatched search |
+| `stop()` | Stop admission, then wait on `queue.join()` until `shutdown_grace_s` |
 
 - Call task_done once per dequeued entry; finalization does not remove queued entries.
 - Dispatcher alone finalizes dispatched tasks, even after HTTP handler exit.
@@ -457,14 +469,15 @@ Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reaso
 
 | Interface | Contract |
 |---|---|
-| `PolicyState(current_nprobe)` | Dispatcher reads; controller updates |
-| `ObservationWindow.add(observation)` | Append; prune expired entries using window_s |
-| `ObservationWindow.snapshot(now_ns)` | Prune and return the exact completion-time window |
-| `evaluate(stats, current, last_change, config, now) -> Decision` | Pure function; no IO or mutation |
-| `run_controller(runtime) -> awaitable` | Tick, snapshot, evaluate, apply, log; adaptive only |
+| `validate_selection(config, manifest)` | Check `selection.json` against its stage checksum, index/dataset identity, recall floor, and configured candidates |
+| `StatusWindow` in `status.py` | `add` records a successful search. `add_outcome` records an eligible terminal outcome. `snapshot(now)` prunes to `(now-window, now]`. |
+| `evaluate(config, status, current, last_change_ns, now_ns)` | Pure function; returns a decision dict; no IO or mutation |
+| `run_controller(runtime) -> awaitable` | Tick, snapshot, evaluate, apply an actual change, emit `control`; adaptive only |
+
+`current_nprobe` and `policy_version` live on `ServiceRuntime`. `policy_version` increments only when nprobe changes.
 
 - No hidden sample-count cap or nprobe filtering.
-- Prune on insertion and snapshots; fixed mode also prunes during state sampling.
+- Prune on insertion and when taking a snapshot for health, status, or control.
 - No cross-thread locks required for event-loop-owned state.
 
 ### 8.6 Telemetry — `service/telemetry.py`
@@ -475,9 +488,8 @@ Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reaso
 |---|---|
 | `start(manifest)` | Create fresh files and start writer before readiness |
 | `emit(kind, record)` | Assign event_seq; nonblocking put_nowait of immutable snapshot |
-| `run_state_sampler(runtime) -> awaitable` | One-second snapshots in both modes; skip missed intervals |
-| `close(final_manifest) -> awaitable` | Stop producers, drain, flush/close, mark complete |
-| `fail(reason)` | Latch once; stop admission; notify stderr and supervisor |
+| `close(final_manifest) -> awaitable` | Stop the writer, drain, flush/close, and write the final manifest |
+| `fail(reason)` | Latch once; the runtime callback stops admission |
 
 - Batch on record count or flush interval, whichever comes first. Writer owns JSON encoding/file IO; no per-record fsync or request/decision sampling.
 - Overflow is detected by emit; writer IO failure reaches the event loop through a thread-safe callback.
@@ -485,20 +497,22 @@ Return ready, service_run_id, index_id, mode, current_nprobe, and nullable reaso
 
 ## 9. Observation file schemas
 
+Each node writes to a folder named for its node ID and UTC start time under
+`output_root`. The manifest records the original node ID and `service_run_id`.
+
 Every JSONL record has `schema_version=1`, `service_run_id`, and process-wide increasing `event_seq`. Time fields ending `_ns` are service-relative offsets; durations ending `_ms` are milliseconds. Null means the event did not occur or was not observed, never zero. Emit finite JSON numbers only.
 
 | File | Granularity | Fields |
 |---|---|---|
 | `manifest.json` | Startup; atomically updated at shutdown | Run ID, UTC start/end, status, failure reason, resolved config, index metadata/checksum, software/hardware/thread information, source revision/dirty flag, final counters, observation completeness |
 | `requests.jsonl` | One terminal row per search invocation | observation_id, nullable request_id, all Section 3 timestamps, queue_ms/search_ms/service_ms, nprobe_used, result_count, queue_depth_after_enqueue, state, error_code, intended http_status, client_cancelled, cancellation_reason |
-| `control.jsonl` | Every adaptive decision, including hold | scheduled_ns, decision_ns, window_start_ns, window_end_ns, samples, p95_ms, old_nprobe, new_nprobe, reason, cooldown_remaining_s |
-| `state.jsonl` | Every second, plus startup/shutdown | sampled_ns, queue_depth, worker_busy, current_nprobe, cumulative counters below |
+| `control.jsonl` | Every adaptive decision, including hold | scheduled_ns, decision_ns, window bounds, samples, p95_ms, health_score, health_components, algorithm, old/new_nprobe, policy_version, reason, cooldown_remaining_s, overload_at_floor, accepting |
 
 **Record semantics**
 
 - Manifest status: starting/running/complete/failed. A crash may leave running; only complete establishes a fully written run. Unavailable platform/revision fields are null.
 - Request timestamps use Section 3 boundaries. Unreached stages are null; do not store vectors or neighbor arrays. Crashes may leave missing terminal rows; do not manufacture results.
-- Control reasons: insufficient_samples, cooldown, down, up, at_floor, at_ceiling, deadband. window_end_ns=decision_ns. Fixed mode leaves control.jsonl empty.
+- Control reasons: insufficient_samples, cooldown, down, up, at_floor, at_ceiling, deadband. Health mode also uses errors_present. window_end_ns=decision_ns. Fixed mode leaves control.jsonl empty.
 - Queue depth includes canceled entries awaiting dequeue; worker_busy spans dispatch through result collection. Sampling can miss instantaneous peaks.
 
 | Counter | Increment when |

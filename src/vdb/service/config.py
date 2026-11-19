@@ -17,7 +17,7 @@ class IndexConfig(StrictModel):
 
 
 class HttpConfig(StrictModel):
-    host: str = "127.0.0.1"
+    host: str = Field(default="127.0.0.1", min_length=1)
     port: int = Field(default=8000, ge=1, le=65535)
 
 
@@ -89,6 +89,7 @@ class ServiceConfig(StrictModel):
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
     shutdown_grace_s: float = Field(default=30.0, gt=0)
     status_window_s: float = Field(default=10.0, gt=0)
+    health_header_refresh_s: float = Field(default=0.1, gt=0)
     selection_path: str | None = None
     health: HealthConfig | None = None
     controller: ControllerConfig | None = None

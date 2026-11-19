@@ -1,0 +1,28 @@
+proxy_id: proxy-1
+host: 0.0.0.0
+port: 9000
+policy: round_robin  # Compose uses the POLICY value from deploy/.env.
+seed: 20261116
+
+# Docker resolves these names to the search containers on the Compose network.
+nodes:
+  - {id: node-1, url: 'http://node-1:8000'}
+  - {id: node-2, url: 'http://node-2:8000'}
+  - {id: node-3, url: 'http://node-3:8000'}
+
+poll:
+  interval_ms: 300
+  timeout_ms: 250
+  down_after_failures: 3
+
+health:
+  stale_after_ms: 500
+  deadband: 5.0
+
+upstream:
+  connect_timeout_ms: 100
+  request_timeout_ms: 2000
+  max_connections_per_node: 128
+  max_keepalive_connections_per_node: 32
+
+output_root: /srv/vdb/runs

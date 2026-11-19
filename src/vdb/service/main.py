@@ -3,7 +3,9 @@
 import argparse
 import os
 
-from .config import load_config
+from pydantic import ValidationError
+
+from .config import ServiceConfig, load_config
 
 
 def create_server(config):
@@ -38,8 +40,26 @@ def create_server(config):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
+    parser.add_argument("--node-id")
+    parser.add_argument("--host")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--faiss-threads", type=int)
     args = parser.parse_args()
-    server, runtime = create_server(load_config(args.config))
+    # Resolve paths relative to the YAML file before applying command-line options.
+    resolved = load_config(args.config).model_dump()
+    for name in ("node_id", "faiss_threads"):
+        value = getattr(args, name)
+        if value is not None:
+            resolved[name] = value
+    for name in ("host", "port"):
+        value = getattr(args, name)
+        if value is not None:
+            resolved["http"][name] = value
+    try:
+        config = ServiceConfig.model_validate(resolved)
+    except ValidationError as error:
+        parser.error(str(error))
+    server, runtime = create_server(config)
     server.run()
     if runtime.failure_reason:
         # Python cannot stop a hung FAISS thread. Logs have already been closed

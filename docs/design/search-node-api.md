@@ -33,6 +33,20 @@ Errors contain the same node/run/request identities and
 | 503 | queue_full, not_ready, stopping, observation_failed |
 | 500 | search_failed, invalid_search_result |
 
+Successful replies and application errors include these headers.
+
+| Header | Value |
+|---|---|
+| `X-Node-Run-Id` | The node's `service_run_id`. A restart generates a new ID. |
+| `X-Node-Health` | The cached health score, formatted to two decimal places. |
+| `X-Node-Health-Seq` | The sequence number of that cached score within the current run. |
+
+With health enabled, the node takes the first sample during startup and refreshes
+it every `health_header_refresh_s` seconds (default `0.1`). Search replies and
+`GET /status` share the score and sequence from that sample. Several replies can
+carry the same sequence. With health disabled, replies include only the run ID header.
+A disconnected client may receive no headers.
+
 The server never retries or deduplicates. Every invocation gets an independent
 internal observation ID, even if a caller reuses a request ID. A disconnected
 queued request is skipped; an already-dispatched native search finishes and is
@@ -56,12 +70,16 @@ controller settings and health configuration. These contain no artifact paths.
 
 Returns 200 with a snapshot even while the runtime is stopping, if the HTTP
 connection is still served. Availability must be read from `ready`/`accepting`.
+With health enabled, the score, queue and worker measurements, and recent window
+describe the latest periodic sample. Readiness, the current search policy, and
+cumulative counters reflect the node at the time of the request. With health
+disabled, the node takes a fresh snapshot for each request.
 
 | Field | Meaning |
 |---|---|
 | schema_version | 1 |
 | node_id / service_run_id / index_id | Node, process incarnation, immutable index identity |
-| sequence / sampled_at_utc / sampled_ns | Increasing snapshot sequence, UTC time, service-relative monotonic time |
+| sequence / sampled_at_utc / sampled_ns | Sample sequence, UTC time, and service-relative monotonic time. The sequence advances when the node takes a new sample. |
 | ready / accepting / reason | Operational availability |
 | queue_depth / queue_capacity | Pending entries, including cancelled entries awaiting dequeue; excludes active search |
 | worker_busy | True from dispatch through result collection |
@@ -94,8 +112,11 @@ query preprocessing handles normalization; the API never normalizes separately.
 
 ## Configuration and execution
 
-Use `python -m vdb.service.main --config PATH`. Paths resolve relative to YAML;
-unknown keys fail. Supports `mode: fixed` or `mode: adaptive`. Required values:
+Use `python -m vdb.service.main --config PATH`, optionally with `--node-id ID`,
+`--host HOST`, `--port PORT`, and `--faiss-threads COUNT`. Supplied options
+override the YAML and are included in the run manifest's resolved configuration.
+Artifact and output paths resolve relative to the YAML. The config rejects
+unknown keys and supports `mode: fixed` or `mode: adaptive`. Required values:
 node ID, index paths, initial nprobe, queue capacity, FAISS/BLAS threads, output root.
 Operational defaults: localhost:8000, 10-second status window, 30-second shutdown
 grace, telemetry buffer 10000/batch 256/flush 0.5 seconds. These are not calibrated
