@@ -1,0 +1,1353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vector Search Run Explorer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #192639;
+    --muted: #4e6075;
+    --muted-light: #637589;
+    --border: #d7e0ea;
+    --surface: #fff;
+    --background: #f2f5f9;
+    --accent: #174fb0;
+    --accent-soft: #eaf1ff;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--background);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button, select, input[type=number] {
+    min-height: 36px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 5px 10px;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover, summary:hover { background: var(--accent-soft); }
+  button[aria-pressed=true] { background: var(--accent-soft); border-color: #b5c9eb; color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+  button.primary:hover { background: #154292; }
+  button:disabled { opacity: .56; cursor: wait; }
+  :focus-visible { outline: 2px solid #1b60c9; outline-offset: 3px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.15; letter-spacing: -.035em; }
+  h2 { font-size: 1.38rem; letter-spacing: -.025em; }
+  h3 { font-size: 1rem; }
+  code { font-family: var(--mono); font-size: .9em; }
+  .frame { width: min(100% - 48px, 1540px); margin-inline: auto; }
+  .masthead { padding-block: 24px 19px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .header-row, .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+  .header-row { align-items: center; }
+  .meta { color: var(--muted); margin-top: 7px; overflow-wrap: anywhere; font-size: .91rem; }
+  .actions, .controls, .field, .links, .legend, .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .actions { gap: 8px; }
+  .toolbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 3px 9px #25375009; }
+  .controls { padding-block: 8px; gap: 8px 16px; justify-content: space-between; }
+  .field { gap: 7px; font-size: .87rem; color: var(--muted); }
+  .links { font-size: .87rem; white-space: nowrap; }
+  .field button, .field select, .field input { color: var(--ink); }
+  .field input { width: 6em; font-family: var(--mono); }
+  .range-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .range-form label { display: flex; gap: 5px; align-items: center; }
+  .empty { margin-block: 30px; max-width: 660px; padding: clamp(24px, 4vw, 42px); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .empty p { margin: 10px 0 20px; color: var(--muted); }
+  .load-message { margin-block: 14px; color: var(--muted); }
+  .load-message.error { color: #a22627; }
+  .overview { margin-block: 22px 30px; }
+  .section-head { margin-bottom: 10px; }
+  .hint { font-size: .85rem; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat, .chart, .diagnostics { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .stat { padding: 9px 13px 10px; }
+  .stat span { display: block; }
+  .stat .value { font: 650 1.42rem/1.5 var(--mono); letter-spacing: -.04em; }
+  .stat .caption { font-size: .8rem; color: var(--muted); }
+  .stat .label { font-size: .84rem; font-weight: 650; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .chart { padding: 12px 14px 10px; min-width: 0; margin: 0; }
+  .chart p { font-size: .82rem; color: var(--muted); }
+  .legend { margin-top: 6px; min-height: 23px; font-size: .82rem; gap: 2px 15px; }
+  .legend span, .readout span { max-width: 100%; overflow-wrap: anywhere; }
+  .key { display: inline-block; vertical-align: .18em; width: 12px; height: 0; border-top: 3px solid var(--series); margin-right: 6px; }
+  .key.dash { border-top-style: dashed; }
+  .key.dot { border-top-style: dotted; }
+  .plot { position: relative; margin-top: 4px; }
+  canvas { display: block; width: 100%; height: 213px; touch-action: pan-y; }
+  .cursor, .brush { pointer-events: none; position: absolute; top: 9px; bottom: 32px; }
+  .cursor { width: 1px; background: #4a5e78a6; }
+  .brush { background: #2263c827; border-inline: 1px solid #2263c8a8; }
+  .readout {
+    min-height: 25px; display: flex; gap: 2px 13px; flex-wrap: wrap; align-items: baseline;
+    padding-top: 4px; border-top: 1px solid #e8edf3; font: .77rem/1.5 var(--mono); color: var(--muted);
+  }
+  .readout b { color: var(--ink); font-weight: 650; }
+  details { margin-block: 8px 12px; }
+  summary { cursor: pointer; width: fit-content; padding: 4px 6px; border-radius: 4px; color: var(--accent); font-size: .88rem; font-weight: 620; }
+  .run-setup { margin-block: 16px 0; }
+  .setup { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 0; }
+  .setup > summary { width: 100%; padding: 11px 14px; }
+  .setup-title { margin-left: 4px; }
+  .setup-summary { margin-left: 10px; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+  .setup-body { padding: 0 14px 10px; }
+  .setup-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; margin: 0; }
+  .setup-field { min-width: 0; border-top: 1px solid #e8edf3; padding-block: 9px 10px; overflow-wrap: anywhere; }
+  .setup-field dt { font-size: .83rem; color: var(--muted); font-weight: 650; }
+  .setup-field dd { margin: 2px 0 0; }
+  .setup-value { font-size: .96rem; font-weight: 650; }
+  .setup-scope, .setup-field .setup-description { color: var(--muted); font-size: .82rem; }
+  .setup-variants { list-style: none; padding: 0; margin: 0; }
+  .setup-variants li + li { margin-top: 4px; }
+  .setup-node-settings { margin-block: 2px 0; }
+  .setup-node-settings > summary { margin-bottom: 6px; }
+  .choices { margin: 6px 0 10px; gap: 5px 12px; }
+  .choice { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); border-radius: 5px; padding: 3px 8px; background: var(--surface); font-size: .84rem; cursor: pointer; }
+  .choice:has(input:checked) { background: var(--accent-soft); border-color: #b5c9eb; }
+  .choice input { accent-color: var(--accent); margin: 0; }
+  .choosers { justify-content: space-between; gap: 2px 14px; }
+  .diagnostics { padding: 7px 12px; margin-block: 24px 30px; font-size: .87rem; color: var(--muted); overflow-wrap: anywhere; }
+  .diagnostics ul { padding-inline-start: 23px; margin: 8px 0; }
+  section { scroll-margin-top: 74px; }
+  body.present .analyst { display: none !important; }
+  body.present canvas { height: 249px; }
+  body.present .chart h3 { font-size: 1.18rem; }
+  body.present .legend, body.present .chart p { font-size: .91rem; }
+  body.present .stat .value { font-size: 1.65rem; }
+  body.present .setup-value { font-size: 1.04rem; }
+  body.present .setup-field .setup-description { font-size: .91rem; }
+  @media (max-width: 1050px) {
+    .setup-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 831px) and (max-width: 1170px) {
+    .run-setup { scroll-margin-top: 115px; }
+  }
+  @media (max-width: 830px) {
+    .frame { width: calc(100% - 28px); }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .toolbar { position: static; }
+    section { scroll-margin-top: 8px; }
+  }
+  @media (max-width: 560px) {
+    .setup-fields { grid-template-columns: minmax(0, 1fr); }
+    .setup-summary { display: block; margin: 3px 0 0 17px; }
+  }
+  @media print {
+    .toolbar, .analyst, .actions { display: none !important; }
+    .chart, .stat { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="frame header-row">
+    <div>
+      <h1>Vector Search Run Explorer</h1>
+      <p class="meta" id="run-meta">Inspect proxy and search-node logs from a local run.</p>
+    </div>
+    <div class="actions">
+      <button type="button" id="open" class="primary analyst">Open run folder</button>
+      <input type="file" id="folder" webkitdirectory multiple hidden aria-label="Run folder">
+    </div>
+  </div>
+</header>
+
+<div class="toolbar" id="toolbar" hidden>
+  <div class="frame controls">
+    <div class="field">
+      <button type="button" id="active" aria-pressed="true">Active traffic</button>
+      <button type="button" id="full" aria-pressed="false">Full run</button>
+      <span id="window"></span>
+    </div>
+    <form class="field range-form analyst" id="range" aria-label="Custom time range">
+      <label>From (s) <input id="from" type="number" step="any" required></label>
+      <label>To (s) <input id="to" type="number" step="any" required></label>
+      <button type="submit">Apply</button>
+    </form>
+    <label class="field analyst">Bucket
+      <select id="bucket">
+        <option value="0">Auto</option>
+        <option value="10">10 ms</option>
+        <option value="25">25 ms</option>
+        <option value="50">50 ms</option>
+        <option value="100">100 ms</option>
+        <option value="250">250 ms</option>
+        <option value="500">500 ms</option>
+        <option value="1000">1 s</option>
+        <option value="2000">2 s</option>
+        <option value="5000">5 s</option>
+        <option value="10000">10 s</option>
+        <option value="30000">30 s</option>
+        <option value="60000">60 s</option>
+      </select>
+    </label>
+    <nav class="links" aria-label="Dashboard sections">
+      <a href="#setup" id="setup-link">Setup</a>
+      <a href="#system">System</a>
+      <a href="#nodes">Nodes</a>
+      <button type="button" id="present" aria-pressed="false">Present</button>
+    </nav>
+  </div>
+</div>
+
+<main class="frame">
+  <p class="load-message" id="load-message" role="status" hidden></p>
+  <section id="empty" class="empty">
+    <h2>Choose a run to inspect</h2>
+    <p>Select a single <code>runs/&lt;RUN_ID&gt;</code> folder containing the proxy, node, and optional client logs. The browser reads the files locally.</p>
+    <button type="button" id="open-empty" class="primary">Select run folder</button>
+  </section>
+  <div id="dashboard" hidden>
+    <section id="setup" class="run-setup" aria-label="Run setup">
+      <details class="setup" id="run-setup">
+        <summary><span class="setup-title">Run setup</span><span class="setup-summary" id="setup-summary"></span></summary>
+        <div class="setup-body">
+          <dl class="setup-fields" id="setup-fields"></dl>
+          <details class="setup-node-settings" id="setup-node-settings">
+            <summary>Node settings</summary>
+            <dl class="setup-fields" id="setup-node-fields"></dl>
+          </details>
+        </div>
+      </details>
+    </section>
+    <section id="system" class="overview">
+      <div class="section-head">
+        <h2>System activity</h2>
+        <p class="hint" id="system-hint">Hover to inspect · drag across a chart to zoom</p>
+      </div>
+      <div id="stats" class="stats"></div>
+      <p class="hint" id="system-empty" hidden>No proxy request log is available.</p>
+      <div id="overview-charts" class="grid"></div>
+      <details class="analyst" id="proxy-options">
+        <summary>Proxy and client metrics</summary>
+        <div id="proxy-choices" class="choices"></div>
+      </details>
+      <div id="proxy-charts" class="grid"></div>
+    </section>
+
+    <section id="nodes">
+      <div class="section-head">
+        <h2>Search nodes</h2>
+        <p class="hint" id="node-hint"></p>
+      </div>
+      <div class="section-head choosers analyst" id="node-options">
+        <div class="choices" id="node-choices"></div>
+        <label class="field">Latency percentile
+          <select id="percentile">
+            <option value="50">P50</option>
+            <option value="90" selected>P90</option>
+            <option value="95">P95</option>
+            <option value="99">P99</option>
+          </select>
+        </label>
+      </div>
+      <div id="node-charts" class="grid"></div>
+      <p class="hint" id="nodes-empty" hidden></p>
+    </section>
+
+    <details class="diagnostics analyst" id="diagnostics">
+      <summary id="diagnostic-heading">Log coverage and metric definitions</summary>
+      <ul id="diagnostic-items"></ul>
+    </details>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+// Input normalization
+const $ = id => document.getElementById(id);
+const number = Number.isFinite;
+const numeric = value => number(value) && value >= 0;
+const sorted = (rows, key = "time") => rows.sort((a, b) => a[key] - b[key]);
+const tally = (rows, key) => {
+  const counts = new Map();
+  for (const row of rows) counts.set(row[key], (counts.get(row[key]) || 0) + 1);
+  return counts;
+};
+const unique = values => [...new Set(values)];
+const maximum = values => values.reduce((max, value) => Math.max(max, value), -Infinity);
+const minimum = values => values.reduce((min, value) => Math.min(min, value), Infinity);
+const nodeColors = ["#185bbb", "#077d65", "#a34c17", "#7953a1", "#a62657", "#426273"];
+const dashes = [[], [6, 3], [2, 3], [9, 3, 2, 3]];
+const timeMs = input => {
+  if (typeof input !== "string") return NaN;
+  const match = input.match(/^(.*:\d\d)\.(\d+)(Z|[+-]\d\d:\d\d)$/);
+  return match ? Date.parse(match[1] + match[3]) + Number("0." + match[2]) * 1000 : Date.parse(input);
+};
+const statusOK = row => row.http_status >= 200 && row.http_status < 300;
+const nodeOK = row => row.state === "completed" || statusOK(row);
+const byLabel = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const countFormat = new Intl.NumberFormat("en");
+const formatNumber = value => countFormat.format(value);
+const formatValue = value => Number.isInteger(value) ? formatNumber(value) :
+  Number(value.toPrecision(3)).toLocaleString("en", { maximumFractionDigits: 6 });
+const formatSeconds = value => (Math.abs(value) < .0005 ? 0 : value).toFixed(3).replace(/\.?0+$/, "");
+const duration = ms => ms < 1000 ? `${formatValue(ms)} ms` : `${formatValue(ms / 1000)} s`;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function quantile(values, percent) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  return values[Math.ceil(values.length * percent / 100) - 1];
+}
+
+function timelineRows(rows, getTime, filename, warnings) {
+  const timed = rows.flatMap(row => {
+    const time = getTime(row);
+    return number(time) ? [{ ...row, time }] : [];
+  });
+  if (timed.length < rows.length) warnings.push(`${filename}: ${rows.length - timed.length} rows have an invalid timestamp.`);
+  return sorted(timed);
+}
+
+async function readFile(file, lines, warnings) {
+  const raw = (await file.text()).replace(/^\uFEFF/, "");
+  const parseObject = text => {
+    const row = JSON.parse(text);
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("Expected an object");
+    return row;
+  };
+  if (!lines) {
+    try { return parseObject(raw); }
+    catch { warnings.push(`Invalid JSON in ${file.webkitRelativePath}.`); return null; }
+  }
+  let invalid = 0;
+  const rows = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try { rows.push(parseObject(line)); }
+    catch { invalid++; }
+  }
+  if (invalid) warnings.push(`${file.webkitRelativePath}: skipped ${invalid} invalid JSONL rows.`);
+  return rows;
+}
+
+async function readRun(files) {
+  const warnings = [], groups = new Map();
+  const folder = files[0]?.webkitRelativePath.split("/")[0];
+  const paths = new Set(["manifest.json", "requests.jsonl", "nodes.jsonl", "control.jsonl", "sent-requests.jsonl", "summary.json"]);
+  for (const file of files) {
+    const parts = file.webkitRelativePath.split("/");
+    if (parts.length !== 3 || !paths.has(parts[2])) continue;
+    const [, name, filename] = parts;
+    if (!groups.has(name)) groups.set(name, {});
+    groups.get(name)[filename] = file;
+  }
+  const processes = [], proxy = [], transitions = [], clients = [];
+  let hasProxy = false;
+  const nodes = new Map();
+  const getNode = id => {
+    if (!nodes.has(id)) nodes.set(id, { id, requests: [], sessions: [] });
+    return nodes.get(id);
+  };
+  for (const [name, group] of [...groups].sort(([a], [b]) => byLabel(a, b))) {
+    const read = (filename, lines = true) =>
+      group[filename] ? readFile(group[filename], lines, warnings) : Promise.resolve(lines ? [] : null);
+    const manifest = await read("manifest.json", false);
+    if (group["sent-requests.jsonl"] || group["summary.json"]) {
+      const [rows, summary] = await Promise.all([read("sent-requests.jsonl"), read("summary.json", false)]);
+      if (group["sent-requests.jsonl"] || numeric(summary?.sent_searches)) clients.push({ name, rows, summary });
+    }
+    if (manifest?.proxy_run_id || group["nodes.jsonl"]) {
+      const [rows, events] = await Promise.all([read("requests.jsonl"), read("nodes.jsonl")]);
+      for (const row of timelineRows(rows, row => timeMs(row.received_at_utc), name + "/requests.jsonl", warnings)) {
+        proxy.push({ ...row, finish: numeric(row.total_ms) ? row.time + row.total_ms : null });
+      }
+      for (const row of timelineRows(events, row => timeMs(row.changed_at_utc), name + "/nodes.jsonl", warnings)) transitions.push(row);
+      for (const node of manifest?.resolved_config?.nodes || []) getNode(node.id);
+      if (group["requests.jsonl"]) hasProxy = true;
+      else warnings.push(`${name}: proxy request log is missing.`);
+      processes.push({ name, manifest, role: "proxy" });
+    } else if (manifest?.service_run_id && number(timeMs(manifest.started_at_utc))) {
+      const [rows, decisions] = await Promise.all([read("requests.jsonl"), read("control.jsonl")]);
+      const start = timeMs(manifest.started_at_utc);
+      const at = ns => numeric(ns) ? start + ns / 1e6 : NaN;
+      const requests = timelineRows(rows, row => at(row.received_ns), name + "/requests.jsonl", warnings)
+        .map(row => ({ ...row, finish: at(row.terminal_ns), enqueue: at(row.enqueued_ns) }));
+      const control = timelineRows(decisions, row => at(row.decision_ns), name + "/control.jsonl", warnings);
+      const end = timeMs(manifest.ended_at_utc);
+      const observedEnd = Math.max(start, control.at(-1)?.time ?? start,
+        maximum(requests.map(row => number(row.finish) ? row.finish : row.time)));
+      const node = getNode(manifest.node_id || manifest.resolved_config?.node_id || name);
+      for (const row of requests) node.requests.push(row);
+      node.sessions.push({ start, end: number(end) ? Math.max(end, observedEnd) : observedEnd, control, manifest });
+      if (!group["requests.jsonl"]) warnings.push(`${name}: node request log is missing.`);
+      if (!group["control.jsonl"] && manifest.resolved_config?.mode === "adaptive") warnings.push(`${name}: adaptive controller log is missing.`);
+      processes.push({ name, manifest, role: "node" });
+    } else if (group["requests.jsonl"] || group["control.jsonl"]) {
+      warnings.push(`${name}: a readable run manifest with a start time is required to place node events on the timeline.`);
+    }
+  }
+  if (!processes.length) throw new Error("No proxy or node logs recognized. Select a single run folder containing the process folders.");
+  sorted(proxy);
+  sorted(transitions);
+  for (const row of proxy) if (row.node_id) getNode(row.node_id);
+  for (const row of transitions) if (row.node_id) getNode(row.node_id);
+  const peers = [...nodes.values()].sort((a, b) => byLabel(a.id, b.id));
+  peers.forEach((node, i) => {
+    sorted(node.requests);
+    sorted(node.sessions, "start");
+    node.style = { label: node.id, color: nodeColors[i % nodeColors.length], dash: dashes[i % dashes.length] };
+  });
+
+  // Client logs supply durations and request IDs, but no wall-clock timestamps.
+  const requestsById = new Map();
+  for (const row of proxy) {
+    if (!row.request_id) continue;
+    if (!requestsById.has(row.request_id)) requestsById.set(row.request_id, []);
+    requestsById.get(row.request_id).push(row);
+  }
+  const client = [];
+  let clientRows = 0, unmatched = 0;
+  for (const batch of clients) {
+    for (const row of batch.rows) {
+      clientRows++;
+      const runId = batch.summary?.proxy_run_id;
+      const matches = (requestsById.get(row.request_id) || []).filter(match => !runId || match.proxy_run_id === runId);
+      if (matches.length === 1) client.push({ ...row, time: matches[0].time });
+      else unmatched++;
+    }
+  }
+  if (unmatched) warnings.push(`${formatNumber(unmatched)} of ${formatNumber(clientRows)} client rows could not be matched to a unique proxy request.`);
+
+  const nodeRequests = peers.flatMap(node => node.requests);
+  const traffic = proxy.concat(nodeRequests);
+  const trafficStart = proxy[0]?.time ?? minimum(nodeRequests.map(row => row.time));
+  const trafficEnd = maximum(traffic.map(row => number(row.finish) ? row.finish : row.time));
+  const lifetimes = processes.flatMap(({ manifest }) => [
+    timeMs(manifest?.started_at_utc), timeMs(manifest?.ended_at_utc)
+  ]).filter(number);
+  const start = minimum(lifetimes.concat(traffic.map(row => row.time), transitions.map(row => row.time)));
+  const end = maximum(lifetimes.concat(trafficEnd, transitions.at(-1)?.time ?? -Infinity,
+    peers.flatMap(node => node.sessions.map(session => session.end))));
+  if (!number(start) || !number(end)) throw new Error("The selected logs contain no readable timestamps.");
+  const origin = number(trafficStart) ? trafficStart : start;
+  const full = [start, Math.max(start + 1, end)];
+  const tail = Math.max(1000, Math.min(10000, (trafficEnd - origin) * 0.1));
+  const active = traffic.length ? [Math.max(start, origin - 50), Math.min(full[1], trafficEnd + tail)] : full;
+  const unfinished = processes.filter(({ manifest }) => manifest?.observation_complete !== true);
+  if (unfinished.length) warnings.push(`${unfinished.length} of ${processes.length} process logs lack a finalized, complete manifest. Counts describe the records present.`);
+  return { folder, warnings, peers, processes, proxy, nodeRequests, transitions, client: sorted(client), clientRows,
+    clients, origin, full, active, hasProxy };
+}
+
+// Run setup comes from the imported manifests and client summaries.
+const datasetProfiles = new Map([
+  ["sift1m", { name: "SIFT1M", description: "SIFT descriptors represent local features in images." }],
+  ["deep1m", { name: "Deep1M", description: "The CUHK Deep1M benchmark contains learned feature vectors." }],
+  ["glove100", { name: "GloVe-100", description: "These are GloVe word embeddings trained on Twitter text." }]
+]);
+const controllerTypes = new Map([
+  ["fixed", ["Fixed", "Each node keeps its starting nprobe throughout the run."]],
+  ["health", ["Adaptive · health-based", "Each node adjusts nprobe using its health score."]],
+  ["latency", ["Adaptive · latency-based", "Each node adjusts nprobe using recent P95 queue + search latency."]]
+]);
+const routingPolicies = new Map([
+  ["health_p2c", ["Health-aware power of two choices", "The proxy samples two ready nodes. It prefers the higher health score when both scores are fresh and the gap exceeds the threshold. Otherwise it favors fewer in-flight requests."]],
+  ["round_robin", ["Round robin", "The proxy cycles through ready nodes."]]
+]);
+
+function datasetProfile(manifest) {
+  const profileKey = value => value.toLowerCase().replaceAll("-", "");
+  const explicit = manifest?.index?.dataset_profile ?? manifest?.dataset_profile;
+  if (typeof explicit === "string" && explicit.trim()) return datasetProfiles.get(profileKey(explicit.trim())) || { name: explicit.trim() };
+
+  const indexConfig = manifest?.resolved_config?.index;
+  for (const path of [indexConfig?.path, indexConfig?.manifest_path]) {
+    if (typeof path !== "string") continue;
+    const parts = path.split(/[\\/]/).slice(0, -1);
+    const key = parts.map(profileKey).findLast(part => datasetProfiles.has(part));
+    if (key) return { ...datasetProfiles.get(key), inferred: true };
+  }
+  return {};
+}
+
+function setupField(label, sources, readValue, description, { optional = false, showSources = false } = {}) {
+  const values = new Map();
+  let recorded = false;
+  for (const source of sources) {
+    const value = readValue(source);
+    if (value) recorded = true;
+    const key = value || "Not recorded";
+    if (!values.has(key)) values.set(key, []);
+    values.get(key).push(source.label);
+  }
+  if (optional && !recorded) return null;
+  if (!values.size) values.set("Not recorded", []);
+  const item = element("div", "setup-field");
+  const content = element("dd");
+  if (values.size > 1 || showSources) {
+    const variants = element("ul", "setup-variants");
+    for (const [value, labels] of values) {
+      const row = element("li");
+      row.append(element("span", "setup-value", value), element("span", "setup-scope", ` · ${labels.join(", ")}`));
+      variants.append(row);
+    }
+    content.append(variants);
+  } else {
+    content.append(element("span", "setup-value", values.keys().next().value));
+  }
+  item.append(element("dt", "", label), content, element("dd", "setup-description", description));
+  return item;
+}
+
+function renderSetup(run) {
+  const records = run.processes.map(({ role, name, manifest }) => {
+    const id = manifest?.[role + "_id"] || manifest?.resolved_config?.[role + "_id"] || name;
+    return { role, name, id, manifest, config: manifest?.resolved_config };
+  });
+  const identities = tally(records, "id");
+  for (const record of records) record.label = identities.get(record.id) > 1 ? record.name : record.id;
+  const nodes = records.filter(record => record.role === "node");
+  const proxies = records.filter(record => record.role === "proxy");
+  const recordedNodes = new Set(nodes.map(node => node.id));
+  for (const peer of run.peers) {
+    if (!recordedNodes.has(peer.id)) nodes.push({ label: peer.id });
+  }
+  const batches = run.clients.map(batch => ({ ...batch, label: batch.name }));
+  const controllerType = ({ config }) => config?.controller?.algorithm || config?.mode;
+  const datasets = nodes.map(({ manifest }) => datasetProfile(manifest));
+  const datasetNames = unique(datasets.map(dataset => dataset.name).filter(Boolean));
+  const controllers = unique(nodes.map(controllerType).filter(Boolean));
+  const policies = unique(proxies.map(({ config }) => config?.policy).filter(Boolean));
+  const controllerSummary = { fixed: "Fixed nprobe", health: "Health-based controller", latency: "Latency-based controller" };
+  const policySummary = { health_p2c: "Health-aware P2C", round_robin: "Round robin" };
+  const summary = [
+    datasetNames.join(" / "),
+    controllers.map(type => controllerSummary[type] || type).join(" / "),
+    policies.map(policy => policySummary[policy] || policy).join(" / ")
+  ].filter(Boolean).join(" · ");
+  $("setup-summary").textContent = summary;
+
+  const datasetNotes = unique(datasets.map(dataset => dataset.description).filter(Boolean));
+  if (datasets.some(dataset => dataset.inferred)) datasetNotes.push("Inferred dataset names come from the index path.");
+  const controllerNotes = controllers.map(type => controllerTypes.get(type)?.[1]).filter(Boolean);
+  const routingNotes = policies.map(policy => routingPolicies.get(policy)?.[1]).filter(Boolean);
+  $("setup-fields").replaceChildren(
+    setupField("Dataset", nodes, ({ manifest }) => {
+      const dataset = datasetProfile(manifest);
+      const index = manifest?.index;
+      const metric = index?.metric === "l2" ? "L2 (Euclidean)" : index?.metric === "inner_product"
+        ? (index.normalization === "l2_unit" ? "Inner product on unit vectors" : "Inner product")
+        : index?.metric;
+      const properties = [
+        numeric(index?.vector_count) ? `${formatNumber(index.vector_count)} vectors` : null,
+        numeric(index?.dimension) ? `${formatNumber(index.dimension)} dimensions` : null,
+        metric
+      ].filter(Boolean);
+      if (dataset.name) properties.unshift(dataset.name + (dataset.inferred ? " (inferred)" : ""));
+      else if (properties.length) properties.unshift("Name not recorded");
+      return properties.join(" · ");
+    }, datasetNotes.join(" ") || "Size, dimension, and search metric for the indexed vectors."),
+    setupField("Index", nodes, ({ manifest }) => {
+      const index = manifest?.index;
+      return [
+        index?.index_type === "ivf_flat" ? "FAISS IVF-Flat" : index?.index_type,
+        numeric(index?.nlist) ? `${formatNumber(index.nlist)} lists` : null
+      ].filter(Boolean).join(" · ");
+    }, "IVF groups vectors into lists. Flat search compares full vectors in the lists it probes."),
+    setupField("Node controller", nodes, source => controllerTypes.get(controllerType(source))?.[0] || controllerType(source),
+      controllerNotes.join(" ") || "The setting that controls how each node chooses nprobe."),
+    setupField("nprobe", nodes, ({ config }) => {
+      if (!numeric(config?.initial_nprobe)) return null;
+      const start = formatNumber(config.initial_nprobe);
+      const candidates = config.controller?.candidate_nprobes;
+      if (config.mode === "fixed") return start + " (fixed)";
+      if (!candidates?.length) return "Starts at " + start;
+      const range = candidates.length === 1 ? formatNumber(candidates[0]) :
+        `${formatNumber(candidates[0])}–${formatNumber(candidates.at(-1))}`;
+      return `Starts at ${start} · ${range} (${candidates.length} allowed)`;
+    }, "The number of index lists a search checks."),
+    setupField("Proxy routing", proxies, ({ config }) => routingPolicies.get(config?.policy)?.[0] || config?.policy,
+      routingNotes.join(" ") || "The rule the proxy uses to choose a ready node."),
+    setupField("Workload", batches, ({ summary, rows }) => [
+      numeric(summary?.sent_searches) ? `${formatNumber(summary.sent_searches)} searches sent` :
+        (rows.length ? `${formatNumber(rows.length)} client requests logged` : null),
+      numeric(summary?.concurrency) ? `${formatNumber(summary.concurrency)} client workers` : null
+    ].filter(Boolean).join(" · "), "Client workers send searches concurrently.", { showSources: batches.length > 1 })
+  );
+
+  const detail = (label, readValue, description) => setupField(label, nodes, readValue, description, { optional: true });
+  const adaptiveNodes = nodes.filter(({ config }) => config?.mode !== "fixed");
+  const adaptiveDetail = (label, readValue, description) => setupField(label, adaptiveNodes, readValue, description,
+    { optional: true, showSources: adaptiveNodes.length < nodes.length });
+  const nodeFields = [
+    detail("Queue capacity", ({ config }) => numeric(config?.queue_capacity) ? formatNumber(config.queue_capacity) : null,
+      "How many requests can wait while the node runs a search."),
+    detail("FAISS threads", ({ config }) => numeric(config?.faiss_threads) ? formatNumber(config.faiss_threads) : null,
+      "Threads available to FAISS for each search."),
+    adaptiveDetail("Allowed nprobe values", ({ config }) => config?.controller?.candidate_nprobes?.map(formatNumber).join(", "),
+      "The controller moves one step at a time through this list."),
+    adaptiveDetail("Controller thresholds", ({ config }) => {
+      const controller = config?.controller;
+      if (controller?.algorithm === "health" && numeric(controller.lower_health) && numeric(controller.upper_health)) {
+        return `Step down below ${formatValue(controller.lower_health)} · up above ${formatValue(controller.upper_health)}`;
+      }
+      if (controller?.algorithm === "latency" && numeric(controller.lower_ms) && numeric(controller.upper_ms)) {
+        return `Step up below ${formatValue(controller.lower_ms)} ms · down above ${formatValue(controller.upper_ms)} ms`;
+      }
+      return null;
+    }, "Limits on the health score or P95 latency that can trigger an nprobe change."),
+    adaptiveDetail("Controller timing", ({ config }) => {
+      const controller = config?.controller;
+      return [
+        numeric(controller?.interval_s) ? `${duration(controller.interval_s * 1000)} checks` : null,
+        numeric(controller?.window_s) ? `${duration(controller.window_s * 1000)} window` : null,
+        numeric(controller?.min_samples) ? `${formatNumber(controller.min_samples)} samples minimum` : null,
+        numeric(controller?.cooldown_s) ? `${duration(controller.cooldown_s * 1000)} cooldown` : null
+      ].filter(Boolean).join(" · ");
+    }, "How often the controller checks, how much recent data it needs, and how long it waits between changes."),
+    detail("Offline Recall@10 floor", ({ manifest }) => numeric(manifest?.selection?.quality_floor)
+      ? formatValue(manifest.selection.quality_floor * 100) + "%" : null,
+      "Minimum mean Recall@10 a candidate had to meet during offline calibration.")
+  ].filter(Boolean);
+  $("setup-node-fields").replaceChildren(...nodeFields);
+  $("setup-node-settings").hidden = !nodeFields.length;
+  $("setup-node-settings").open = false;
+  $("run-setup").open = false;
+}
+
+// Metrics are computed against a shared time scale. Each chart declares its event clock.
+const proxyMetrics = [
+  ["inflight", "Proxy in flight"],
+  ["proxyLatency", "Proxy latency"],
+  ["clientLatency", "Client latency"],
+  ["upstream", "Upstream latency"],
+  ["overhead", "Proxy overhead"],
+  ["rules", "Routing decision rules"],
+  ["availability", "Node availability"]
+];
+const nodeMetrics = [
+  ["depth", "Queue depth"],
+  ["nprobe", "Configured nprobe"],
+  ["service", "Queue + search latency"],
+  ["health", "Controller health"],
+  ["queue", "Queue latency"],
+  ["search", "FAISS latency"],
+  ["requests", "Completed searches"],
+  ["nprobeUsed", "nprobe used"],
+  ["viewHealth", "Health seen by proxy"],
+  ["controlLatency", "Controller P95"],
+  ["errors", "Node failures"]
+];
+const defaultNodeMetrics = ["depth", "nprobe", "service", "health"];
+const metricInfo = {
+  depth: ["Peak queue depth after enqueue", "requests", "Max observed depth after enqueue per bucket."],
+  service: ["queue + search latency", "ms", "Successful searches, bucketed by node terminal time."],
+  queue: ["queue latency", "ms", "Enqueue to FAISS start, for successful searches."],
+  search: ["FAISS latency", "ms", "FAISS execution time for successful searches."],
+  requests: ["Completed searches", "requests / bucket", "Successful node searches by terminal time."],
+  nprobeUsed: ["nprobe used", "nprobe", "Maximum nprobe actually used by a successful search per bucket."],
+  errors: ["Node failures", "requests / bucket", "Rejected, cancelled, and failed node observations by terminal time."],
+  proxyLatency: ["proxy latency", "ms", "Proxy receipt to terminal log, for successful proxy requests."],
+  clientLatency: ["client latency", "ms", "Successful client durations, placed by matched proxy arrival."],
+  upstream: ["upstream latency", "ms", "Time spent exchanging with the upstream node for successful proxy requests."],
+  overhead: ["proxy overhead", "ms", "Proxy duration minus upstream exchange for successful proxy requests."]
+};
+const neutral = { label: "", color: "#185bbb", dash: [] };
+const countStart = { label: "Arrived", color: "#185bbb", dash: [6, 3] };
+const countOK = { label: "Completed", color: "#077d65", dash: [] };
+const countError = { label: "Failed or cancelled", color: "#ac3e20", dash: [2, 3] };
+
+let run, windowMs, windowMode, bucketWidth, binCount, cursorTime, pin = false, drag, presenting = false;
+let chartViews = [];
+let proxySelected = new Set();
+let nodeSelected = new Set(defaultNodeMetrics);
+let availableNodeMetrics = new Set();
+
+const stepSize = target => {
+  const power = 10 ** Math.floor(Math.log10(target));
+  const ratio = target / power;
+  return power * (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 5 ? 5 : 10);
+};
+const inWindow = time => number(time) && time >= windowMs[0] && time <= windowMs[1];
+const bucketIndex = time => Math.min(binCount - 1, Math.floor((time - windowMs[0]) / bucketWidth));
+const elapsed = time => (time - run.origin) / 1000;
+const percentile = () => Number($("percentile").value);
+
+function bucketSeries(style, rows, getTime, value, aggregate) {
+  const samples = Array.from({ length: binCount }, () => []);
+  for (const row of rows) {
+    const time = getTime(row);
+    const sample = value(row);
+    if (inWindow(time) && number(sample)) samples[bucketIndex(time)].push(sample);
+  }
+  return { ...style, values: samples.map(aggregate), counts: samples.map(list => list.length) };
+}
+
+const arrivals = row => row.time;
+const finishes = row => row.finish;
+const count = list => list.length;
+const peak = list => list.length ? maximum(list) : null;
+const percentileOf = list => quantile(list, percentile());
+const one = () => 1;
+
+function availabilitySeries(node) {
+  const segments = [];
+  for (const process of run.processes.filter(item => item.role === "proxy")) {
+    const manifest = process.manifest;
+    const events = run.transitions.filter(row => row.node_id === node.id &&
+      (!manifest || row.proxy_run_id === manifest.proxy_run_id));
+    if (!events.length) continue;
+    const state = { unverified: 0, down: 1, up: 2 };
+    const points = events.map(row => ({ time: row.time, value: state[row.to_state], note: row.reason }));
+    const start = timeMs(manifest?.started_at_utc);
+    if (number(start) && start < events[0].time) points.unshift({ time: start, value: state[events[0].from_state] });
+    const requestEnd = maximum(run.proxy.filter(row => !manifest || row.proxy_run_id === manifest.proxy_run_id)
+      .map(row => row.finish ?? row.time));
+    const end = Math.max(points.at(-1).time, requestEnd, timeMs(manifest?.ended_at_utc) || -Infinity);
+    segments.push({ points, end });
+  }
+  return { ...node.style, segments };
+}
+
+function inFlightSeries() {
+  const changes = [];
+  for (const row of run.proxy) {
+    if (row.finish > row.time && row.finish > windowMs[0] && row.time <= windowMs[1]) {
+      changes.push({ time: Math.max(windowMs[0], row.time), delta: 1 }, { time: row.finish, delta: -1 });
+    }
+  }
+  changes.sort((a, b) => a.time - b.time || a.delta - b.delta);
+  let active = 0, position = 0;
+  const values = Array.from({ length: binCount }, (_, i) => {
+    const start = windowMs[0] + i * bucketWidth;
+    const end = Math.min(windowMs[1], start + bucketWidth);
+    while (position < changes.length && changes[position].time <= start) active += changes[position++].delta;
+    let max = active;
+    while (position < changes.length && changes[position].time < end) {
+      active += changes[position++].delta;
+      max = Math.max(active, max);
+    }
+    return max;
+  });
+  return { ...neutral, values };
+}
+
+function nodeMetric(key) {
+  if (["nprobe", "health", "controlLatency"].includes(key)) {
+    const definitions = {
+      nprobe: ["Configured nprobe", "nprobe", "Step changes from controller decisions, with the configured initial value.", "new_nprobe", "step"],
+      health: ["Controller health", "score / 100", "Health samples recorded at controller ticks.", "health_score", "samples"],
+      controlLatency: ["Controller P95", "ms", "Rolling queue + search P95 recorded by the controller.", "p95_ms", "samples"]
+    };
+    const [title, unit, description, field, kind] = definitions[key];
+    const series = run.peers.filter(node => node.sessions.length).map(node => ({
+      ...node.style,
+      segments: node.sessions.map(session => {
+        const points = [];
+        const initial = session.manifest.resolved_config?.initial_nprobe;
+        if (key === "nprobe" && number(initial)) points.push({ time: session.start, value: initial });
+        for (const row of session.control) {
+          const value = row[field];
+          if (key === "nprobe" && value === points.at(-1)?.value) continue;
+          points.push({ time: row.time, value: number(value) ? value : null,
+            note: key === "nprobe" ? row.reason : null });
+        }
+        return { points, end: session.end };
+      })
+    }));
+    return { title, unit, description, kind, series, ceiling: key === "health" ? 100 : undefined };
+  }
+  if (key === "viewHealth") {
+    const series = run.peers.map(node => bucketSeries(node.style, run.proxy, arrivals,
+      row => row.view?.find(view => view.node_id === node.id)?.health, list => list.at(-1) ?? null));
+    return { title: "Health seen by proxy", unit: "score / 100", description: "Last recorded routing snapshot in each bucket.",
+      kind: "line", series, ceiling: 100 };
+  }
+  const [label, unit, description] = metricInfo[key];
+  const isLatency = ["service", "queue", "search"].includes(key);
+  const series = run.peers.filter(node => node.sessions.length).map(node => {
+    if (key === "depth") return bucketSeries(node.style, node.requests, row => row.enqueue, row => row.queue_depth_after_enqueue, peak);
+    if (key === "errors") return bucketSeries(node.style, node.requests.filter(row => !nodeOK(row)), finishes, one, count);
+    const successes = node.requests.filter(nodeOK);
+    if (key === "requests") return bucketSeries(node.style, successes, finishes, one, count);
+    if (key === "nprobeUsed") return bucketSeries(node.style, successes, finishes, row => row.nprobe_used, peak);
+    return bucketSeries(node.style, successes, finishes, row => row[key + "_ms"], percentileOf);
+  });
+  const title = isLatency ? `P${percentile()} ${label}` : label;
+  return { title, unit, description, kind: key === "requests" || key === "errors" ? "bucket" : "line", series };
+}
+
+function proxyMetric(key) {
+  if (key === "inflight") return { title: "Peak proxy in flight", unit: "requests",
+    description: "Concurrent proxy requests, reconstructed from arrival and terminal duration.", kind: "bucket", series: [inFlightSeries()] };
+  if (key === "availability") return { title: "Node availability at proxy", unit: "state",
+    description: "Proxy-recorded readiness transitions.", kind: "step", ceiling: 2, categories: ["Unverified", "Down", "Up"],
+    series: run.peers.map(availabilitySeries) };
+  if (key === "rules") {
+    const rules = unique(run.proxy.map(row => row.decision_rule || "no decision")).sort();
+    return { title: "Routing decision rules", unit: "requests / bucket", description: "Logged decisions by proxy arrival.",
+      kind: "stack", series: rules.map((rule, i) => bucketSeries({ label: rule.replaceAll("_", " "), color: nodeColors[i % nodeColors.length] },
+        run.proxy.filter(row => (row.decision_rule || "no decision") === rule), arrivals, one, count)) };
+  }
+  const [label, unit, description] = metricInfo[key];
+  const fields = { proxyLatency: "total_ms", clientLatency: "elapsed_ms", upstream: "upstream_ms", overhead: "overhead_ms" };
+  const rows = (key === "clientLatency" ? run.client : run.proxy).filter(statusOK);
+  return { title: `P${percentile()} ${label}`, unit, description, kind: "line",
+    series: [bucketSeries(neutral, rows, arrivals, row => row[fields[key]], percentileOf)] };
+}
+
+function overviewCharts() {
+  const successes = run.proxy.filter(statusOK);
+  const failures = run.proxy.filter(row => !statusOK(row));
+  const traffic = { title: "Proxy request flow", description: "Arrivals and terminal outcomes use their respective event times.",
+    unit: "requests / bucket", kind: "bucket",
+    series: [
+      bucketSeries(countStart, run.proxy, arrivals, one, count),
+      bucketSeries(countOK, successes, finishes, one, count),
+      bucketSeries(countError, failures, finishes, one, count)
+    ] };
+  const routed = run.peers.map(node => bucketSeries(node.style, run.proxy.filter(row => row.node_id === node.id), arrivals, one, count));
+  if (run.proxy.some(row => !row.node_id)) routed.push(bucketSeries({ label: "Unassigned", color: "#778493" },
+    run.proxy.filter(row => !row.node_id), arrivals, one, count));
+  return [traffic, { title: "Proxy routing by node", description: "Chosen node at proxy arrival. Includes failures after selection.",
+    unit: "requests / bucket", kind: "stack", showTotals: true, series: routed }];
+}
+
+// Chart rendering and linked inspection
+function lowerBound(points, time) {
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function visibleSegments(series, kind) {
+  return (series.segments || []).flatMap(({ points, end }) => {
+    if (!points.length || end < windowMs[0] || points[0].time > windowMs[1]) return [];
+    const first = Math.max(0, lowerBound(points, windowMs[0]) - 1);
+    const last = lowerBound(points, windowMs[1]);
+    const includeLast = kind !== "step" || points[last]?.time === windowMs[1];
+    return [{ points: points.slice(first, last + Number(includeLast)), end: Math.min(end, windowMs[1]) }];
+  });
+}
+
+function drawChart(view) {
+  const { canvas, chart } = view;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const area = view.area = { left: chart.categories ? 82 : 49, right: width - 15, top: 10, bottom: height - 32 };
+  const plotWidth = area.right - area.left, plotHeight = area.bottom - area.top;
+  const pretty = chart.series.map(series => ({ ...series, visible: visibleSegments(series, chart.kind) }));
+  const totals = chart.kind === "stack" ? Array.from({ length: binCount }, (_, i) =>
+    pretty.reduce((sum, series) => sum + (series.values[i] || 0), 0)) : null;
+  let max = totals ? maximum(totals) : 0;
+  let hasValues = false;
+  for (const series of pretty) {
+    for (const value of series.values || []) {
+      if (!number(value)) continue;
+      hasValues = true;
+      max = Math.max(max, value);
+    }
+    for (const segment of series.visible) {
+      for (const point of segment.points) {
+        if (!number(point.value)) continue;
+        hasValues = true;
+        max = Math.max(max, point.value);
+      }
+    }
+  }
+  const isIntegerAxis = chart.unit !== "ms";
+  const dy = chart.categories ? 1 : chart.ceiling ? chart.ceiling / 4 :
+    Math.max(isIntegerAxis ? 1 : .001, stepSize((max || 1) / 4));
+  const ceiling = chart.ceiling || Math.max(dy, Math.ceil(max / dy) * dy);
+  let yTicks = Array.from({ length: Math.round(ceiling / dy) + 1 }, (_, i) => i * dy);
+  if (chart.kind === "step" && chart.unit === "nprobe" && hasValues) {
+    const observed = unique(pretty.flatMap(series => series.visible.flatMap(segment =>
+      segment.points.map(point => point.value)))).filter(number).sort((a, b) => a - b);
+    if (observed.length <= 5 && observed.every((value, i) => !i || value - observed[i - 1] > ceiling / 10)) {
+      yTicks = observed[0] > ceiling / 10 ? [0, ...observed] : observed;
+    }
+  }
+  const x = time => area.left + (time - windowMs[0]) * plotWidth / (windowMs[1] - windowMs[0]);
+  const y = value => area.bottom - value / ceiling * plotHeight;
+  const line = (ax, ay, bx, by) => {
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  };
+  ctx.font = (presenting ? "13px" : "11px") + " ui-monospace, monospace";
+  ctx.fillStyle = "#4e6075";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = "#e0e7ef";
+  for (const value of yTicks) {
+    const row = y(value);
+    line(area.left, row, area.right, row);
+    ctx.fillText(chart.categories?.[value] ?? formatValue(Number(value.toPrecision(8))), area.left - 7, row);
+  }
+  const firstSecond = elapsed(windowMs[0]), lastSecond = elapsed(windowMs[1]);
+  const tickSize = stepSize((lastSecond - firstSecond) / Math.max(2, Math.floor(plotWidth / (presenting ? 92 : 74))));
+  ctx.textAlign = "center";
+  for (let i = Math.ceil(firstSecond / tickSize); i <= Math.floor(lastSecond / tickSize); i++) {
+    const time = i * tickSize;
+    const column = x(run.origin + time * 1000);
+    const label = `${formatSeconds(time)} s`;
+    line(column, area.top, column, area.bottom);
+    const half = ctx.measureText(label).width / 2;
+    ctx.fillText(label, Math.max(half, Math.min(width - half, column)), area.bottom + 17);
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.left, area.top - 3, plotWidth, plotHeight + 5);
+  ctx.clip();
+  if (chart.kind === "stack") {
+    const soFar = new Array(binCount).fill(0);
+    for (const series of pretty) {
+      ctx.fillStyle = series.color;
+      series.values.forEach((value, i) => {
+        if (!value) return;
+        const left = x(windowMs[0] + i * bucketWidth), right = Math.min(area.right, x(windowMs[0] + (i + 1) * bucketWidth));
+        const bottom = y(soFar[i]);
+        soFar[i] += value;
+        const top = y(soFar[i]);
+        const gap = right - left > 4 ? 1 : 0;
+        ctx.fillRect(left + gap, top, right - left - gap * 2, bottom - top);
+      });
+    }
+  } else {
+    // Baselines with no events stay behind the active series when they overlap.
+    const hasPositiveValues = series => series.values?.some(value => value > 0) ?? false;
+    const order = [...pretty].sort((a, b) => Number(hasPositiveValues(a)) - Number(hasPositiveValues(b)));
+    for (const series of order) {
+      ctx.lineWidth = presenting ? 2.5 : 2;
+      ctx.strokeStyle = ctx.fillStyle = series.color;
+      ctx.setLineDash(series.dash || []);
+      if (series.values) {
+        ctx.beginPath();
+        series.values.forEach((value, i) => {
+          if (!number(value)) return;
+          const previous = series.values[i - 1];
+          const left = x(windowMs[0] + i * bucketWidth);
+          const right = Math.min(area.right, x(windowMs[0] + (i + 1) * bucketWidth));
+          const row = y(value);
+          if (chart.kind === "bucket") {
+            if (!number(previous)) ctx.moveTo(left, row);
+            ctx.lineTo(left, row);
+            ctx.lineTo(right, row);
+          } else if (number(previous)) ctx.lineTo((left + right) / 2, row);
+          else ctx.moveTo((left + right) / 2, row);
+        });
+        ctx.stroke();
+        if (chart.kind === "line") {
+          series.values.forEach((value, i) => {
+            if (!number(value)) return;
+            const left = x(windowMs[0] + i * bucketWidth), right = Math.min(area.right, x(windowMs[0] + (i + 1) * bucketWidth));
+            ctx.beginPath();
+            ctx.arc((left + right) / 2, y(value), 2.7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      }
+      for (const segment of series.visible) {
+        ctx.beginPath();
+        let previous = null;
+        for (const point of segment.points) {
+          if (!number(point.value)) { previous = null; continue; }
+          const col = x(point.time), row = y(point.value);
+          if (previous === null) ctx.moveTo(col, row);
+          else {
+            if (chart.kind === "step") ctx.lineTo(col, y(previous));
+            ctx.lineTo(col, row);
+          }
+          previous = point.value;
+        }
+        if (chart.kind === "step" && previous !== null && segment.end > segment.points.at(-1).time) {
+          ctx.lineTo(x(segment.end), y(previous));
+        }
+        ctx.stroke();
+        if (chart.kind === "samples" && segment.points.length < 80) {
+          for (const point of segment.points) {
+            if (!number(point.value)) continue;
+            ctx.beginPath();
+            ctx.arc(x(point.time), y(point.value), 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+  ctx.restore();
+  if (!hasValues) {
+    ctx.textAlign = "center";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillStyle = "#55667a";
+    ctx.fillText("No samples in this window", (area.left + area.right) / 2, (area.top + area.bottom) / 2);
+  }
+  updateCursor(view);
+}
+
+function valueAt(series, time) {
+  if (series.values) {
+    const i = bucketIndex(time);
+    return { value: series.values[i], count: series.counts?.[i] };
+  }
+  for (let i = (series.segments || []).length - 1; i >= 0; i--) {
+    const { points, end } = series.segments[i];
+    if (!points.length || time < points[0].time || time > end) continue;
+    const next = lowerBound(points, time);
+    return points[next]?.time === time ? points[next] : points[next - 1];
+  }
+  return {};
+}
+
+function renderReadout(view) {
+  const { chart, readout } = view;
+  if (!inWindow(cursorTime)) {
+    readout.replaceChildren(element("span", "", chart.kind === "step" || chart.kind === "samples" ?
+      "Elapsed time (s) · " + chart.unit : "Elapsed time (s) · " + chart.unit + " · " + duration(bucketWidth) + " buckets"));
+    return;
+  }
+  const bucketed = !["step", "samples"].includes(chart.kind);
+  const start = windowMs[0] + bucketIndex(cursorTime) * bucketWidth;
+  const timeLabel = bucketed
+    ? `${formatSeconds(elapsed(start))}–${formatSeconds(elapsed(Math.min(start + bucketWidth, windowMs[1])))} s`
+    : `${formatSeconds(elapsed(cursorTime))} s`;
+  const prefix = element("b", "", timeLabel);
+  const values = chart.series.map(series => {
+    const { value, count, note } = valueAt(series, cursorTime);
+    const name = series.label ? series.label + " " : "";
+    const sample = number(value) ? chart.categories?.[value] ?? formatValue(value) : "—";
+    const units = chart.unit === "ms" && number(value) ? " ms" : "";
+    const size = count && chart.kind === "line" ? ` (n=${formatNumber(count)})` : note && number(value) ? ` (${note.replaceAll("_", " ")})` : "";
+    return element("span", "", name + sample + units + size);
+  });
+  readout.replaceChildren(prefix, ...values);
+}
+
+function updateCursor(view) {
+  if (!view.area) return;
+  const { left, right } = view.area;
+  const x = time => left + (time - windowMs[0]) * (right - left) / (windowMs[1] - windowMs[0]);
+  view.cursor.hidden = !inWindow(cursorTime);
+  if (!view.cursor.hidden) view.cursor.style.left = x(cursorTime) + "px";
+  view.brush.hidden = !drag || Math.abs(drag.time - drag.start) < 1;
+  if (!view.brush.hidden) {
+    view.brush.style.left = x(Math.min(drag.time, drag.start)) + "px";
+    view.brush.style.width = Math.abs(x(drag.time) - x(drag.start)) + "px";
+  }
+  renderReadout(view);
+}
+
+function updateCursors() {
+  for (const view of chartViews) updateCursor(view);
+}
+
+const resizeObserver = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    const view = chartViews.find(chart => chart.canvas === target);
+    if (view) drawChart(view);
+  }
+});
+
+function addChart(parent, chart) {
+  const figure = element("figure", "chart");
+  const title = element("h3", "", chart.title);
+  const description = element("p", "", chart.description);
+  const legend = element("div", "legend");
+  for (const series of chart.series) {
+    if (!series.label) continue;
+    const item = element("span");
+    const marker = element("i", "key");
+    marker.setAttribute("aria-hidden", "true");
+    marker.style.setProperty("--series", series.color);
+    if (chart.kind !== "stack" && series.dash?.length) marker.classList.add(series.dash[0] === 2 ? "dot" : "dash");
+    const total = chart.showTotals ? ` · ${formatNumber(series.values.reduce((sum, value) => sum + value, 0))}` : "";
+    item.append(marker, document.createTextNode(series.label + total));
+    legend.append(item);
+  }
+  const plot = element("div", "plot");
+  const canvas = element("canvas");
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", `${chart.title}, ${chart.unit}. Use the arrow keys to inspect values across time.`);
+  const cursor = element("div", "cursor");
+  const brush = element("div", "brush");
+  const readout = element("figcaption", "readout");
+  readout.setAttribute("aria-live", "off");
+  plot.append(canvas, cursor, brush);
+  figure.append(title, description, legend, plot, readout);
+  parent.append(figure);
+  const view = { chart, canvas, cursor, brush, readout };
+  chartViews.push(view);
+  drawChart(view);
+  resizeObserver.observe(canvas);
+
+  const position = event => {
+    const { left, right } = view.area;
+    const x = event.clientX - canvas.getBoundingClientRect().left;
+    return { x, time: windowMs[0] + (windowMs[1] - windowMs[0]) * Math.max(0, Math.min(1, (x - left) / (right - left))) };
+  };
+  canvas.addEventListener("pointermove", event => {
+    const { x, time } = position(event);
+    if (drag?.canvas === canvas) drag.time = time;
+    if (drag || !pin) cursorTime = drag || (x >= view.area.left && x <= view.area.right) ? time : undefined;
+    updateCursors();
+  });
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    const { x, time } = position(event);
+    if (x < view.area.left || x > view.area.right) return;
+    canvas.setPointerCapture(event.pointerId);
+    drag = { canvas, x, start: time, time };
+  });
+  canvas.addEventListener("pointerup", event => {
+    const { x, time } = position(event);
+    const selection = drag;
+    drag = null;
+    if (selection?.canvas === canvas && Math.abs(x - selection.x) > 8 && Math.abs(time - selection.start) >= 1) {
+      setWindow([Math.min(time, selection.start), Math.max(time, selection.start)], "custom");
+    } else {
+      pin = !pin;
+      cursorTime = time;
+      updateCursors();
+    }
+  });
+  canvas.addEventListener("pointercancel", () => {
+    drag = null;
+    updateCursors();
+  });
+  canvas.addEventListener("pointerleave", () => {
+    if (!pin && !drag) { cursorTime = undefined; updateCursors(); }
+  });
+  canvas.addEventListener("keydown", event => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowRight" ? bucketWidth : -bucketWidth;
+    const next = inWindow(cursorTime) ? cursorTime + delta : windowMs[0] + bucketWidth / 2;
+    cursorTime = Math.max(windowMs[0], Math.min(windowMs[1], next));
+    pin = true;
+    readout.setAttribute("aria-live", "polite");
+    updateCursors();
+  });
+  canvas.addEventListener("blur", () => readout.setAttribute("aria-live", "off"));
+}
+
+// Dashboard controls and summaries
+function renderStats() {
+  const source = run.hasProxy ? run.proxy : run.nodeRequests;
+  const successful = run.hasProxy ? statusOK : nodeOK;
+  const arrivalsHere = source.filter(row => inWindow(row.time));
+  const terminal = source.filter(row => inWindow(row.finish));
+  const completed = terminal.filter(successful).length;
+  const p = percentile();
+  const proxySamples = run.hasProxy ? arrivalsHere.filter(statusOK).map(row => row.total_ms).filter(numeric) : [];
+  const proxyLatency = quantile(proxySamples, p);
+  const clientHere = run.client.filter(row => inWindow(row.time));
+  const clientSuccesses = clientHere.filter(row => statusOK(row) && numeric(row.elapsed_ms));
+  const clientLatency = quantile(clientSuccesses.map(row => row.elapsed_ms), p);
+  const cards = [
+    ["Requests received", formatNumber(arrivalsHere.length), run.hasProxy ? "At proxy" : "At search nodes"],
+    ["Completed successfully", formatNumber(completed), "By terminal time"],
+    ["Failed or cancelled", formatNumber(terminal.length - completed), "By terminal time"]
+  ];
+  if (run.hasProxy) cards.push([`P${p} proxy latency`, proxyLatency === null ? "—" : duration(proxyLatency),
+    `${formatNumber(proxySamples.length)} successful samples`]);
+  if (run.client.length) cards.push([`P${p} client latency`, clientLatency === null ? "—" : duration(clientLatency),
+    `${formatNumber(clientSuccesses.length)} matched successes`]);
+  $("stats").replaceChildren(...cards.map(([label, value, caption]) => {
+    const card = element("div", "stat");
+    card.append(element("span", "label", label), element("span", "value", value), element("span", "caption", caption));
+    return card;
+  }));
+}
+
+function renderWindow() {
+  resizeObserver.disconnect();
+  chartViews = [];
+  const span = windowMs[1] - windowMs[0];
+  const requested = Number($("bucket").value);
+  bucketWidth = Math.max(1, requested || stepSize(span / 32));
+  if (span / bucketWidth > 600) bucketWidth = stepSize(span / 600);
+  binCount = Math.max(1, Math.ceil(span / bucketWidth));
+  $("window").textContent = `${formatSeconds(elapsed(windowMs[0]))} to ${formatSeconds(elapsed(windowMs[1]))} s · ${duration(bucketWidth)} buckets` +
+    (requested && bucketWidth > requested ? " (widened)" : "");
+  $("from").value = formatSeconds(elapsed(windowMs[0]));
+  $("to").value = formatSeconds(elapsed(windowMs[1]));
+  $("active").setAttribute("aria-pressed", windowMode === "active");
+  $("full").setAttribute("aria-pressed", windowMode === "full");
+  renderStats();
+
+  const overview = $("overview-charts"), proxy = $("proxy-charts"), nodes = $("node-charts");
+  overview.replaceChildren();
+  proxy.replaceChildren();
+  nodes.replaceChildren();
+  if (run.hasProxy) overviewCharts().forEach(chart => addChart(overview, chart));
+  for (const [key] of proxyMetrics) if (proxySelected.has(key)) addChart(proxy, proxyMetric(key));
+  const nodeKeys = nodeMetrics.map(([key]) => key).filter(key => availableNodeMetrics.has(key) && nodeSelected.has(key));
+  for (const key of nodeKeys) addChart(nodes, nodeMetric(key));
+  $("nodes-empty").hidden = nodeKeys.length > 0;
+  $("nodes-empty").textContent = availableNodeMetrics.size ? "Select a node metric to display its chart." : "No node request or controller data is available.";
+}
+
+function setWindow(next, mode) {
+  windowMs = next;
+  windowMode = mode;
+  pin = false;
+  cursorTime = undefined;
+  $("to").setCustomValidity("");
+  renderWindow();
+}
+
+function renderChoices(container, options, available, selected) {
+  container.replaceChildren();
+  for (const [key, label] of options) {
+    if (!available.has(key)) continue;
+    const wrapper = element("label", "choice");
+    const input = element("input");
+    input.type = "checkbox";
+    input.checked = selected.has(key);
+    input.addEventListener("change", () => {
+      if (input.checked) selected.add(key);
+      else selected.delete(key);
+      renderWindow();
+    });
+    wrapper.append(input, document.createTextNode(label));
+    container.append(wrapper);
+  }
+}
+
+function configureRun(result) {
+  run = result;
+  const requests = run.nodeRequests;
+  const controls = run.peers.flatMap(node => node.sessions.flatMap(session => session.control));
+  availableNodeMetrics = new Set();
+  const availableProxy = new Set();
+  if (requests.length) {
+    for (const key of ["requests", "errors"]) availableNodeMetrics.add(key);
+  }
+  for (const [key, field] of [
+    ["depth", "queue_depth_after_enqueue"], ["service", "service_ms"], ["queue", "queue_ms"],
+    ["search", "search_ms"], ["nprobeUsed", "nprobe_used"]
+  ]) if (requests.some(row => numeric(row[field]))) availableNodeMetrics.add(key);
+  if (controls.some(row => numeric(row.health_score))) availableNodeMetrics.add("health");
+  if (controls.some(row => numeric(row.p95_ms))) availableNodeMetrics.add("controlLatency");
+  if (controls.some(row => numeric(row.new_nprobe)) || run.peers.some(node =>
+    node.sessions.some(session => numeric(session.manifest.resolved_config?.initial_nprobe)))) availableNodeMetrics.add("nprobe");
+  if (run.proxy.some(row => row.view?.some(view => numeric(view.health)))) availableNodeMetrics.add("viewHealth");
+  if (run.proxy.length) {
+    availableProxy.add("rules");
+    availableProxy.add("inflight");
+  }
+  for (const [key, field] of [["proxyLatency", "total_ms"], ["upstream", "upstream_ms"], ["overhead", "overhead_ms"]]) {
+    if (run.proxy.some(row => statusOK(row) && number(row[field]))) availableProxy.add(key);
+  }
+  if (run.client.some(row => statusOK(row) && numeric(row.elapsed_ms))) availableProxy.add("clientLatency");
+  if (run.transitions.length) availableProxy.add("availability");
+  renderChoices($("node-choices"), nodeMetrics, availableNodeMetrics, nodeSelected);
+  proxySelected = new Set([...proxySelected].filter(key => availableProxy.has(key)));
+  renderChoices($("proxy-choices"), proxyMetrics, availableProxy, proxySelected);
+
+  renderSetup(run);
+  const launched = new Date(run.full[0]).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  $("run-meta").textContent = [run.folder, launched].join(" · ");
+  $("node-hint").textContent = [run.peers.map(node => node.id).join(" · "), "Shared scales for node comparison"].filter(Boolean).join("  /  ");
+  $("system-empty").hidden = run.hasProxy;
+  $("node-options").hidden = !availableNodeMetrics.size;
+  $("proxy-options").hidden = !availableProxy.size;
+  $("diagnostic-heading").textContent = "Log coverage and metric definitions" +
+    (run.warnings.length ? ` · ${run.warnings.length} notices` : "");
+  const coverage = [
+    ...run.warnings,
+    `${formatNumber(run.proxy.length)} proxy requests · ${formatNumber(run.nodeRequests.length)} node requests · ${formatNumber(controls.length)} controller ticks · ${formatNumber(run.transitions.length)} readiness transitions.`,
+    "Time zero is the first proxy arrival, or first node arrival for a node-only run. Node monotonic timestamps are anchored to the process manifest start, so cross-process alignment is approximate.",
+    "Request percentiles use nearest rank over successful samples in each bucket. A missing sample leaves a gap. The run summary recomputes percentiles across the visible requests.",
+    "The queue chart shows the highest logged depth after enqueue in each bucket. Proxy routing counts the selected node even when forwarding fails.",
+    run.clientRows
+      ? `${formatNumber(run.client.length)} of ${formatNumber(run.clientRows)} client records joined by request ID from ${run.clients.length} client log(s). The client logs record durations and neighbor IDs. Recall requires matching ground truth.`
+      : "No client request log is available."
+  ];
+  $("diagnostic-items").replaceChildren(...coverage.map(message => element("li", "", message)));
+  $("empty").hidden = true;
+  $("toolbar").hidden = $("dashboard").hidden = false;
+  setWindow(run.active, "active");
+}
+
+function present(enabled) {
+  presenting = enabled;
+  document.body.classList.toggle("present", enabled);
+  $("present").setAttribute("aria-pressed", enabled);
+  $("present").textContent = enabled ? "Exit presentation" : "Present";
+  if (enabled) window.scrollTo(0, 0);
+  for (const view of chartViews) drawChart(view);
+}
+
+$("open").addEventListener("click", () => $("folder").click());
+$("open-empty").addEventListener("click", () => $("folder").click());
+$("folder").addEventListener("change", async event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (!files.length) return;
+  const buttons = [$("open"), $("open-empty")];
+  const message = $("load-message");
+  buttons.forEach(button => button.disabled = true);
+  message.classList.remove("error");
+  message.hidden = false;
+  message.textContent = "Reading local logs…";
+  try {
+    configureRun(await readRun(files));
+    message.hidden = true;
+    window.scrollTo(0, 0);
+  } catch (error) {
+    message.classList.add("error");
+    message.textContent = `Could not open the selection. ${error.message}`;
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+});
+$("active").addEventListener("click", () => setWindow(run.active, "active"));
+$("full").addEventListener("click", () => setWindow(run.full, "full"));
+$("setup-link").addEventListener("click", () => { $("run-setup").open = true; });
+$("bucket").addEventListener("change", renderWindow);
+$("percentile").addEventListener("change", renderWindow);
+$("present").addEventListener("click", () => present(!presenting));
+$("from").addEventListener("input", () => $("to").setCustomValidity(""));
+$("to").addEventListener("input", () => $("to").setCustomValidity(""));
+$("range").addEventListener("submit", event => {
+  event.preventDefault();
+  const start = Math.max(run.full[0], run.origin + $("from").valueAsNumber * 1000);
+  const end = Math.min(run.full[1], run.origin + $("to").valueAsNumber * 1000);
+  if (end - start < 1) {
+    $("to").setCustomValidity("Choose an overlapping time range at least 0.001 seconds wide.");
+    $("to").reportValidity();
+    return;
+  }
+  setWindow([start, end], "custom");
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !run) return;
+  if (presenting) present(false);
+  pin = false;
+  cursorTime = undefined;
+  updateCursors();
+});
+</script>
+</body>
+</html>

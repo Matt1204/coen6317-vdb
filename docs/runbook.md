@@ -83,6 +83,12 @@ docker compose --env-file deploy/.env -f deploy/compose.local.yaml down
 Logs stay under `runs/<RUN_ID>/`. Each service run gets its own `proxy-*` or
 `node-*` folder.
 
+Open [run-log-viewer.html](../run-log-viewer.html) from your checkout in a
+browser, click **Open run folder**, and select `runs/<RUN_ID>/`. The viewer
+works offline. Use **Setup** to check the run settings, **System** to inspect
+proxy traffic and routing, and **Nodes** to compare node metrics over time.
+Click **Present** for the live demo layout.
+
 | File | Written by | Contents |
 |---|---|---|
 | `manifest.json` | Proxy and nodes | Settings and run status. A clean stop ends with `"status": "complete"`. |
