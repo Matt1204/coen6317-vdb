@@ -80,7 +80,7 @@ counters and persisted terminal records reconcile to 760 in each run.
 
 The lag is material relative to the 10ms high-phase interarrival period. Artifact
 verification also overlapped part of these development checks. Earlier high-load
-trials saturated the local generator; their failed/late requests remain in raw
+runs saturated the local generator; their failed/late requests remain in raw
 reports and are not used as performance evidence. The final checks establish
 mode behavior, bounds and accounting, not sustained offered-load fidelity,
 overload recovery guarantees or a fair performance ranking. Controlled profiling

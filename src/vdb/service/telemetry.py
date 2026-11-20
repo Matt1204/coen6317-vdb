@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from contextlib import ExitStack
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime
 from itertools import count
 import json
 import logging
@@ -13,6 +13,8 @@ import queue
 import re
 import threading
 import time
+
+from vdb.local_time import montreal_stamp
 
 
 def find_service_run(root, run_id) -> Path:
@@ -53,8 +55,8 @@ class Telemetry:
         temporary.replace(self.directory / "manifest.json")
 
     def start(self, manifest):
-        started = datetime.fromisoformat(manifest["started_at_utc"]).astimezone(timezone.utc)
-        stem = f"{self.label}-{started:%Y-%m-%d_%H-%M-%S.%fZ}"
+        started = datetime.fromisoformat(manifest["started_at_utc"])
+        stem = f"{self.label}-{montreal_stamp(started)}"
         self.root.mkdir(parents=True, exist_ok=True)
         for attempt in count(1):
             directory = self.root / (stem if attempt == 1 else f"{stem}-{attempt}")

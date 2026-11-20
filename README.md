@@ -36,7 +36,8 @@ Invoke-RestMethod http://127.0.0.1:8001/status
 ```
 
 Stop with Ctrl+C. Each service run writes a folder such as
-`runs/node-1-2026-11-19_19-30-00.123456Z/` using its node ID and UTC start time.
+`runs/node-1-Nov-20_18-05/` using its node ID and the Montreal local time
+(month, day, hour, and minute).
 It contains `manifest.json`, `requests.jsonl`, and `control.jsonl` (empty in fixed
 mode). A run is marked complete after draining work and closing logs.
 An interrupted or failed run must not be treated as a complete experiment.

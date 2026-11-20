@@ -2,7 +2,7 @@
 
 Implementation is pending. Use this file as the source of truth for routing
 behavior, the Python stack, and local deployment. Follow the
-[smoke trial plan](distributed-routing-trial-plan.md) for the build order.
+[smoke run plan](distributed-routing-run-plan.md) for the build order.
 
 The repo already has an HTTP search node. Each node loads one FAISS IVF-Flat
 index, admits queries to a bounded queue, and runs one search at a time. A client
@@ -23,7 +23,7 @@ has worked examples of scores and in-flight counts.
 | Node signals | The proxy tracks in-flight searches and polls `/status`. Search replies also carry the node's cached health snapshot. |
 | Routing | `round_robin` and `health_p2c` share the same eligible nodes and forwarding path. |
 | Forwarding | Each client request gets at most one upstream search attempt. Reject immediately when there is no eligible node or the selected node's proxy connections are at capacity. |
-| Experiment records | Write structured files under a host trial directory. Define the runner contract in Section 7. |
+| Experiment records | Write structured files under a host run directory. Define the runner contract in Section 7. |
 
 Runner implementation, automated fault injection, multiple proxies, autoscaling,
 and cloud deployment are outside this milestone. The proxy holds its routing
@@ -165,7 +165,7 @@ unexpected poller exit marks the run failed and requests graceful shutdown.
 All routing state belongs to one event loop. Configure one Uvicorn worker.
 Take the decision snapshot, pick a node, and reserve its in-flight slot together,
 without an `await` between those operations. Use a seeded `random.Random` for
-`health_p2c` and record the seed and sampled order. Concurrent trials
+`health_p2c` and record the seed and sampled order. Concurrent runs
 can still produce different outcomes when requests and polls interleave
 differently. See [Uvicorn settings](https://uvicorn.dev/settings/).
 
@@ -287,7 +287,7 @@ and [Python's total timeout context](https://docs.python.org/3.12/library/asynci
    `502 upstream_run_mismatch`. If the assignment is still current, set the
    node `unverified` with reason `run_mismatch` and let polling verify it before
    further routing. This prevents a reply from an unverified process from
-   supplying neighbor IDs for the trial. A reply that matches its assigned run
+   supplying neighbor IDs for the run. A reply that matches its assigned run
    may still be returned after the node has restarted, since that assignment
    was verified for the same index. Its health update is subject to Section 4.2.
 4. Return a verified reply's status and body bytes using `Response`. Copy
@@ -347,8 +347,9 @@ scores and their ages give context for individual routing decisions.
 
 ### 4.6 Proxy telemetry and shutdown
 
-Write `<output_root>/proxy-<UTC-start>/`, for example
-`proxy-2026-11-19_19-30-00.123456Z`. The process still generates a UUID for
+Write `<output_root>/proxy-<Montreal-start>/`, for example
+`proxy-Nov-20_18-05`. The time is the month, day, hour, and minute in Montreal.
+The process still generates a UUID for
 `proxy_run_id`, recorded in the manifest and log rows. Add a numbered suffix
 if the folder name is already in use.
 
@@ -430,7 +431,7 @@ finalization may leave `running` on disk, which indicates an incomplete run.
 ## 5. Initial timing and resource settings
 
 These values are starting points. Profile them on the local test machine and
-record the values used for each trial.
+record the values used for each run.
 
 | Setting | Starting value |
 |---|---|
@@ -455,12 +456,12 @@ If the field changes, adjust the Compose grace accordingly. See the
 
 ### 6.1 Native launch
 
-Use the [smoke trial plan](distributed-routing-trial-plan.md) before building
+Use the [smoke run plan](distributed-routing-run-plan.md) before building
 the image. Make copies of the [search-node template](../../configs/service-local.example.yaml)
 and [local proxy template](../../configs/proxy-local.example.yaml) in `configs/`
 so their relative paths work. Run `node-1`, `node-2`, and `node-3` on ports
 `8001`, `8002`, and `8003` with the same demo index. Set `output_root` in each copy
-to the same host trial directory. Start the proxy with the demo
+to the same host run directory. Start the proxy with the demo
 `--index-manifest` and check `/status` before forwarding.
 
 ### 6.2 Image and mounts
@@ -481,12 +482,12 @@ on the benchmark host.
 |---|---|---|
 | `configs/` | `/srv/vdb/configs` | Read-only, search nodes |
 | `assets/` | `/srv/vdb/assets` | Read-only, nodes and proxy |
-| `runs/<trial_id>/` | `/srv/vdb/runs` | Read-write, all services |
+| `runs/<run_id>/` | `/srv/vdb/runs` | Read-write, all services |
 | `deploy/proxy.local.yaml` | `/srv/vdb/proxy.yaml` | Read-only, proxy |
 
 The left-hand paths are relative to the repo root. In Compose, paths such as
-`../assets` and `../runs/${TRIAL_ID}` resolve from `deploy/`. Precreate the
-trial output directory. The container paths match the service YAML references
+`../assets` and `../runs/${RUN_ID}` resolve from `deploy/`. Precreate the
+run output directory. The container paths match the service YAML references
 to `../assets` and `../runs`. Mount the selected index, manifest, and calibrated
 selection on the nodes. The proxy reads only the manifest.
 
@@ -514,13 +515,13 @@ polls for readiness while the nodes load. Use
 and [loopback port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
 `deploy/.env.example` sets `DATASET=sift1m`, `MODE=fixed`, `POLICY=round_robin`,
-`NODE_CPUS=1`, and `FAISS_THREADS=1`. Assign a unique `TRIAL_ID` for each launch.
+`NODE_CPUS=1`, and `FAISS_THREADS=1`. Assign a unique `RUN_ID` for each launch.
 Allow `MODE=fixed`, `latency`, or `health` using the matching service YAML.
 Use the same FAISS and BLAS thread settings across replicas in the policy
 comparison. The healthy replicas' FAISS thread count should fit within their CPU
-allowance. A slower-replica trial applies a recorded lower CPU limit to one node.
+allowance. A slower-replica run applies a recorded lower CPU limit to one node.
 
-Copy the example env file to `deploy/.env` and set the trial ID. From the repo
+Copy the example env file to `deploy/.env` and set the run ID. From the repo
 root, render the configuration with
 `docker compose --env-file deploy/.env -f deploy/compose.local.yaml config`,
 then use the same arguments with `up --build -d`.
@@ -540,21 +541,22 @@ and [Compose CPU limits](https://docs.docker.com/reference/compose-file/services
 
 ## 7. Experiment runner contract
 
-Run each trial from a new host directory. Node and proxy processes create their
+Each run starts from a new host directory. Node and proxy processes create their
 own subdirectories inside the shared mount, named for the node ID or `proxy` and
-the UTC start time. Read the process run IDs from the manifests.
+the Montreal local start time (month, day, hour, and minute). Read the process
+run IDs from the manifests.
 
 ```text
-runs/<trial_id>/
-  manifest.json                trial configuration and process run IDs
+runs/<run_id>/
+  manifest.json                run configuration and process run IDs
   runner/
     requests.jsonl             one row per scheduled query
     events.jsonl               phase and fault event times
-  proxy-<UTC-start>/
+  proxy-<Montreal-start>/
     manifest.json
     requests.jsonl
     nodes.jsonl
-  <node_id>-<UTC-start>/       one directory per node process, including restarts
+  <node_id>-<Montreal-start>/  one directory per node process, including restarts
     manifest.json
     requests.jsonl
     control.jsonl
@@ -565,7 +567,7 @@ runs/<trial_id>/
    `/status`, then wait for `ready=true` and all three expected nodes to be `up`.
    Record their initial run IDs, proxy run ID, index and query split IDs, warm-up,
    arrival schedule, deadline, seed, code revision, and effective CPU, memory, and thread
-   settings in the trial manifest. Use a separate trial for the direct-node check.
+   settings in the run manifest. Use a separate run for the direct-node check.
 2. Replay the held-out query schedule with a unique `request_id` per planned
    invocation. Log every planned query, including generator-capacity misses,
    timeouts, and rejections. Store query ID, phase, planned and actual send time,
@@ -587,12 +589,12 @@ runs/<trial_id>/
    component's own clock and record the latency percentile convention in the summary.
 
 The [single-node profiler](../../scripts/profile_node.py) demonstrates planned
-arrival accounting. The distributed trial uses the held-out evaluation split and
+arrival accounting. The distributed run uses the held-out evaluation split and
 joins the proxy and all node runs.
 
 ## 8. Build order and acceptance checks
 
-Use the [smoke trial plan](distributed-routing-trial-plan.md) for the two-node
+Use the [smoke run plan](distributed-routing-run-plan.md) for the two-node
 native and Compose checks. Use temporary HTTP requests or a short driver
 script for this milestone.
 

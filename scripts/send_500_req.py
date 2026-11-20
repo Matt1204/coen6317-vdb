@@ -1,4 +1,4 @@
-"""Send 500 held-out SIFT1M queries to an already-running local proxy."""
+"""Send one normal-scenario run of 500 held-out SIFT1M queries to a local proxy."""
 
 import argparse
 import asyncio
@@ -12,13 +12,14 @@ import httpx
 import numpy as np
 
 
+ROOT = Path(__file__).resolve().parents[1]
 PROXY_URL = "http://127.0.0.1:9000"
-TOTAL = 500
+REQUEST_COUNT = 500
 CONCURRENCY = 24
-SIFT = Path("assets/derived/sift1m")
+SIFT = ROOT / "assets/derived/sift1m"
 
 
-async def send_searches(queries, query_ids, log):
+async def send_500_requests(queries, query_ids, log):
     prefix = uuid4().hex
     work = iter(enumerate(query_ids, start=1))
     limits = httpx.Limits(max_connections=CONCURRENCY, max_keepalive_connections=CONCURRENCY)
@@ -60,10 +61,51 @@ async def send_searches(queries, query_ids, log):
     return successes, statuses, routes
 
 
+def current_run_id():
+    env_path = ROOT / "deploy" / ".env"
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise SystemExit(f"Could not read deploy/.env. {error}\n")
+    for line in lines:
+        if line.startswith("RUN_ID="):
+            run_id = line.split("=", 1)[1].strip()
+            if run_id:
+                return run_id
+    raise SystemExit("RUN_ID is missing from deploy/.env. Run python3 scripts/prepare_run.py first.\n")
+
+
+def next_output_dir(run_id):
+    run = ROOT / "runs" / run_id
+    if not run.is_dir():
+        raise SystemExit(
+            f"No folder runs/{run_id}. Run python3 scripts/prepare_run.py before sending requests.\n"
+        )
+    name = "sent-searches"
+    number = 2
+    while (run / name).exists():
+        name = f"sent-searches-{number}"
+        number += 1
+    return run / name
+
+
+def display_path(path):
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="new folder for the client logs")
+    parser.add_argument(
+        "output",
+        nargs="?",
+        type=Path,
+        help="new folder for this client log. Omit to write runs/<RUN_ID>/sent-searches",
+    )
     args = parser.parse_args()
+    output = args.output if args.output is not None else next_output_dir(current_run_id())
 
     try:
         index = json.loads((SIFT / "index/index-manifest.json").read_text(encoding="utf-8"))
@@ -81,18 +123,18 @@ def main():
     if splits["dataset_id"] != index["dataset_id"]:
         parser.exit(1, "The local query split and index belong to different SIFT1M builds.\n")
 
-    query_ids = splits["evaluation_ids"][:TOTAL]
-    if len(query_ids) != TOTAL:
-        parser.exit(1, f"The SIFT1M evaluation split needs at least {TOTAL} queries.\n")
+    query_ids = splits["evaluation_ids"][:REQUEST_COUNT]
+    if len(query_ids) != REQUEST_COUNT:
+        parser.exit(1, f"The SIFT1M evaluation split needs at least {REQUEST_COUNT} queries.\n")
     try:
-        args.output.mkdir(parents=True)
+        output.mkdir(parents=True)
     except OSError as error:
         parser.exit(1, f"Use a new folder for the client logs. {error}\n")
 
-    print(f"Sending {TOTAL} SIFT1M queries to {PROXY_URL} with {status['policy']} routing.", flush=True)
+    print(f"Sending {REQUEST_COUNT} SIFT1M queries to {PROXY_URL} with {status['policy']} routing.", flush=True)
     started = perf_counter()
-    with (args.output / "client_requests.jsonl").open("x", encoding="utf-8", buffering=1) as log:
-        successes, statuses, routes = asyncio.run(send_searches(queries, query_ids, log))
+    with (output / "sent-requests.jsonl").open("x", encoding="utf-8", buffering=1) as log:
+        successes, statuses, routes = asyncio.run(send_500_requests(queries, query_ids, log))
 
     summary = {
         "sent_searches": sum(statuses.values()),
@@ -106,9 +148,9 @@ def main():
         "concurrency": CONCURRENCY,
         "elapsed_s": round(perf_counter() - started, 3),
     }
-    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(f"{successes}/{TOTAL} searches returned ten neighbors. Results in {args.output}/summary.json")
-    return 0 if successes == TOTAL else 1
+    (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"{successes}/{REQUEST_COUNT} searches returned ten neighbors. Results in {display_path(output)}/summary.json")
+    return 0 if successes == REQUEST_COUNT else 1
 
 
 if __name__ == "__main__":

@@ -497,8 +497,9 @@ Return ready, node_id, service_run_id, index_id, mode, current_nprobe, and nulla
 
 ## 9. Observation file schemas
 
-Each node writes to a folder named for its node ID and UTC start time under
-`output_root`. The manifest records the original node ID and `service_run_id`.
+Each node writes to a folder named for its node ID and Montreal local start
+time under `output_root`. The time is the month, day, hour, and minute, as in
+`node-1-Nov-20_18-05`. The manifest records the original node ID and `service_run_id`.
 
 Every JSONL record has `schema_version=1`, `service_run_id`, and process-wide increasing `event_seq`. Time fields ending `_ns` are service-relative offsets; durations ending `_ms` are milliseconds. Null means the event did not occur or was not observed, never zero. Emit finite JSON numbers only.
 
