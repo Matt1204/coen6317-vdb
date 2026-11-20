@@ -22,8 +22,8 @@ x-assets: &assets
 
 x-runs: &runs
   type: bind
-  # All four containers write logs here. Set TRIAL_ID and create its folder before starting.
-  source: ../runs/${TRIAL_ID:?Set TRIAL_ID in deploy/.env}
+  # All four containers write logs here. scripts/prepare_run.py sets RUN_ID and creates this folder.
+  source: ../runs/${RUN_ID:?Set RUN_ID in deploy/.env}
   target: /srv/vdb/runs
   bind:
     # Fail if the folder is missing so a typo in the path is easy to catch.

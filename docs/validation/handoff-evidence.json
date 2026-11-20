@@ -1007,5 +1007,5 @@
       "performance_claim_validated": false
     }
   },
-  "profile_limitations": "Local development behavior checks; scheduler lag is material. Artifact verification overlapped part of the final profiles. Earlier high-load trials saturated the generator. No comparative performance claim."
+  "profile_limitations": "Local development behavior checks; scheduler lag is material. Artifact verification overlapped part of the final profiles. Earlier high-load runs saturated the generator. No comparative performance claim."
 }

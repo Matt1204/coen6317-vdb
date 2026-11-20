@@ -80,7 +80,7 @@ background-task failure.
 
 ## Checkpoint 4 — Deploy and smoke-check with local Compose
 
-**Input.** Checkpoint 3, Docker Compose, the demo assets, and a fresh `runs/<trial_id>/` directory for each launch.
+**Input.** Checkpoint 3, Docker Compose, the demo assets, and a fresh `runs/<run_id>/` directory for each launch.
 
 **Work.** Add `deploy/Dockerfile`, `deploy/compose.local.yaml`, `deploy/proxy.local.yaml`,
 `deploy/.env.example`, and `.dockerignore`. Build one Python 3.12 image for the host architecture.
@@ -88,7 +88,7 @@ Configure three replicas with unique IDs, loopback-published ports, spec stop-gr
 read-only input mounts, and the shared writable run mount. For smoke checks use a temporary
 override with the demo manifest, health-enabled demo YAML, and a two-node proxy upstream list.
 
-**Acceptance.** Copy `deploy/.env.example` to `deploy/.env` and set `TRIAL_ID`. Render the
+**Acceptance.** Copy `deploy/.env.example` to `deploy/.env` and set `RUN_ID`. Render the
 standard three-node config with `docker compose --env-file deploy/.env -f deploy/compose.local.yaml config`.
 Add the smoke override and run `up --build -d proxy node-1 node-2`. Confirm both replicas load
 the demo index and reach `up`. Use a fresh launch for each policy and verify successful searches
