@@ -5,7 +5,7 @@ paths:
   prepared: ../assets/derived/sift1m/prepared
   index: ../assets/derived/sift1m/index
   calibration: ../assets/derived/sift1m/calibration/development-v1
-  selection: ../assets/derived/sift1m/selection/recall90-v1
+  selection: ../assets/derived/sift1m/selection/recall90-v2
 threads:
   faiss: 4
   blas: 1

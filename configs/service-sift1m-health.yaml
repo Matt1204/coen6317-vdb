@@ -13,7 +13,7 @@ blas_threads: 1
 output_root: ../runs
 shutdown_grace_s: 30.0
 status_window_s: 2.0
-selection_path: ../assets/derived/sift1m/selection/recall90-v1/selection.json
+selection_path: ../assets/derived/sift1m/selection/recall90-v2/selection.json
 health:
   budget_ms: 10.0
 mode: adaptive

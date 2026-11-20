@@ -5,7 +5,7 @@ paths:
   prepared: ../assets/derived/deep1m/prepared
   index: ../assets/derived/deep1m/index
   calibration: ../assets/derived/deep1m/calibration/development-v1
-  selection: ../assets/derived/deep1m/selection/recall90-v1
+  selection: ../assets/derived/deep1m/selection/recall90-v2
 threads:
   faiss: 4
   blas: 1

@@ -5,7 +5,7 @@ paths:
   prepared: ../assets/derived/glove100/prepared
   index: ../assets/derived/glove100/index
   calibration: ../assets/derived/glove100/calibration/development-v1
-  selection: ../assets/derived/glove100/selection/recall90-v1
+  selection: ../assets/derived/glove100/selection/recall90-v2
 threads:
   faiss: 4
   blas: 1

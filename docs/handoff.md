@@ -46,9 +46,9 @@ Run one Uvicorn worker per node, without reload. YAML paths are relative to the
 YAML file. Defaults bind to loopback; choose a reachable interface for remote
 nodes on the team's trusted experiment network.
 
-The minimal serving artifact bundle is the entire `index/` directory and entire
-`selection/recall90-v1/` directory, plus its matching service YAML. Preserve
-`stage.json` beside `selection.json`: startup verifies the selection checksum.
+The minimal serving artifact bundle includes the entire `index/` directory, the
+selection directory referenced by `selection_path`, and the matching service YAML.
+Preserve `stage.json` beside `selection.json`: startup verifies the selection checksum.
 Keep the full prepared/calibration stages and original acquisition reports for
 reproduction and evaluation. Large data, indexes and runs are gitignored and
 must be transferred separately or regenerated; pulling this branch does not
