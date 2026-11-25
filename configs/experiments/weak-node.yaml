@@ -1,0 +1,36 @@
+name: weak-node
+dataset: sift1m
+compose_file: ../../deploy/compose.local.yaml
+proxy_config: ../../deploy/proxy.local.yaml
+image: coen6317-vdb:local
+faiss_threads: 1
+blocks: 5
+arm_order_seed: 20261121
+reuse_nodes: true
+drain_s: 10
+runner:
+  schedule: "176:15,220:20,247:20,176:15"
+  warmup: "50:20"
+  processes: 4
+  max_inflight_per_process: 512
+  request_timeout_s: 1.0
+  max_scheduler_lag_p95_ms: 5.0
+  max_scheduler_lag_p99_ms: 100.0
+  seed: 20261121
+arms:
+  - name: round-robin
+    node_cpus: [2, 2, 1]
+    node_config: ../service-sift1m-fixed.yaml
+    policy: round_robin
+  - name: inflight-p2c
+    node_cpus: [2, 2, 1]
+    node_config: ../service-sift1m-fixed.yaml
+    policy: p2c_inflight
+  - name: health-tie
+    node_cpus: [2, 2, 1]
+    node_config: ../service-sift1m-fixed.yaml
+    policy: health_p2c
+  - name: health-tolerant
+    node_cpus: [2, 2, 1]
+    node_config: ../service-sift1m-fixed.yaml
+    policy: health_p2c_tolerant

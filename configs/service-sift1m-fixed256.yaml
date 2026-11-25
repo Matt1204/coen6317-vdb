@@ -1,0 +1,19 @@
+# High-recall fixed control for the SIFT1M load experiments.
+node_id: sift1m-node-1
+index:
+  path: ../assets/derived/sift1m/index/index.faiss
+  manifest_path: ../assets/derived/sift1m/index/index-manifest.json
+http:
+  host: 127.0.0.1
+  port: 8000
+initial_nprobe: 256
+queue_capacity: 32
+faiss_threads: 1
+blas_threads: 1
+output_root: ../runs
+shutdown_grace_s: 30.0
+status_window_s: 2.0
+selection_path: ../assets/derived/sift1m/selection/recall90-v2/selection.json
+health:
+  budget_ms: 10.0
+mode: fixed

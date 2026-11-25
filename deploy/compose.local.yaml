@@ -48,8 +48,8 @@ services:
   # and each has its own node ID and port on your computer.
   node-1:
     <<: *node
-    # Give node 1 up to half of a CPU core in the base setup.
-    cpus: 0.5
+    # Keep all replicas equal unless a scenario override changes one node.
+    cpus: ${NODE_CPUS}
     # command to run the service.
     command:
       - python
@@ -74,6 +74,7 @@ services:
 
   node-2:
     <<: *node
+    cpus: ${NODE_CPUS}
     command:
       - python
       - -m
@@ -92,6 +93,7 @@ services:
 
   node-3:
     <<: *node
+    cpus: ${NODE_CPUS}
     command:
       - python
       - -m
