@@ -37,7 +37,8 @@ The development hypothesis is:
 `H = 100 * (1 - (0.30*Q + 0.25*L + 0.20*A + 0.15*D + 0.10*E))`.
 
 The SIFT1M experiment profiles pin these weights, a 10 ms local budget, and
-a 2 s window. The adaptive thresholds are in the [SIFT1M experiment plan](experiment-plan.md#locked-settings).
+a 2 s window. The adaptive thresholds are in the
+[SIFT1M experiment plan](sift1m-experiment-plan.md#locked-settings).
 
 Weights are configurable, nonnegative and must sum to one. Unready nodes score
 zero. Without a health config, score/version/components remain null for backward

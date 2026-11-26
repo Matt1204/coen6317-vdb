@@ -37,5 +37,6 @@ The formal SIFT1M experiments ran on one host with the same index, query split,
 and image throughout. Scale Out varied replica count. Probe Shift varied load
 with adaptive search. Weak Node compared round robin and health-aware routing
 on the same uneven CPU allocation.
-[Dataset setup](../dataset-setup.md) · [Experiment plan](experiment-plan.md)
-· [Measured results](../validation/sift1m-formal-results.md)
+[Dataset setup](../dataset-setup.md) · [SIFT1M plan](sift1m-experiment-plan.md)
+· [SIFT1M results](../validation/sift1m-formal-results.md)
+· [GloVe-100 plan](glove100-experiment-plan.md)

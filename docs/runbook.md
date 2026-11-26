@@ -27,9 +27,10 @@ The [scenario files](../configs/experiments/) define the arms, per-node CPU
 quotas, node and proxy settings files, traffic, warm-up, block count, and
 seeds. Paths to settings are relative to the scenario YAML. For scheduled
 traffic, `runner.max_send_rps` caps aggregate send starts in any rolling
-second. The [SIFT1M experiment plan](design/experiment-plan.md) sets that cap
-to 275 rps and specifies the full arm sets. The runner starts an isolated
-Compose project on a loopback port. Use `--arm` to run a subset of the arms.
+second. The [SIFT1M experiment plan](design/sift1m-experiment-plan.md) sets
+that cap to 275 rps and specifies the full arm sets. The runner starts an
+isolated Compose project on a loopback port. Use `--arm` to run a subset of
+the arms.
 
 ```bash
 .venv/bin/python scripts/run_scenario.py configs/experiments/weak-node.yaml \
@@ -140,7 +141,7 @@ it. A run with invalid pacing still saves its raw logs and returns a nonzero
 exit code. Pass `--deadline-ms 250` to include the historical on-time and
 useful-recall fields.
 
-See the [experiment plan](design/experiment-plan.md) for the workloads.
+See the [SIFT1M experiment plan](design/sift1m-experiment-plan.md) for the workloads.
 
 To run the single-node Scale Out arm by itself, select it from the versioned
 scenario.

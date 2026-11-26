@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vector Search Run Viewer v2</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #172436;
+    --muted: #5c6b7e;
+    --border: #d9e1ea;
+    --surface: #fff;
+    --background: #f3f5f8;
+    --accent: #1859b5;
+    --accent-soft: #eaf1fc;
+    --danger: #a6352f;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 18px;
+    line-height: 1.45;
+    color: var(--ink);
+    background: var(--background);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button {
+    min-height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 12px;
+    background: var(--surface);
+    cursor: pointer;
+    font-weight: 650;
+  }
+  button:hover { background: var(--accent-soft); }
+  button.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  button.primary:hover { background: #12458d; }
+  :focus-visible { outline: 2px solid #1b65c8; outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.035em; }
+  h2 { font-size: 1.45rem; letter-spacing: -.02em; }
+  h3 { font-size: 1.12rem; }
+  code { font-family: var(--mono); }
+  .wrap { width: min(100% - 40px, 1420px); margin-inline: auto; }
+  .masthead {
+    padding-block: 22px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .masthead-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    flex-wrap: wrap;
+  }
+  .version {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    vertical-align: .2em;
+    font: 650 .78rem/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .meta {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .actions { display: flex; gap: 8px; }
+  main { padding-block: 20px 38px; }
+  .message {
+    margin-bottom: 14px;
+    padding: 10px 13px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .message.error {
+    border-color: #e0bbb8;
+    background: #fff8f7;
+    color: var(--danger);
+  }
+  .drop-zone {
+    min-height: min(62vh, 520px);
+    display: grid;
+    place-items: center;
+    border: 2px dashed #b9c7d7;
+    border-radius: 14px;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .drop-zone:hover { border-color: #7798c0; background: #fbfdff; }
+  .drop-copy {
+    max-width: 650px;
+    padding: 34px;
+    text-align: center;
+  }
+  .drop-symbol {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: 700 1.6rem/1 var(--mono);
+  }
+  .drop-copy p {
+    margin: 9px auto 20px;
+    color: var(--muted);
+  }
+  .drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    place-items: center;
+    background: #172436cc;
+    color: #fff;
+    pointer-events: none;
+    font-size: clamp(1.3rem, 3vw, 2rem);
+    font-weight: 700;
+  }
+  body.drag-over .drop-overlay { display: grid; }
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 0 0 18px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .fact {
+    min-width: 0;
+    padding: 11px 14px 12px;
+    border-right: 1px solid #e8edf3;
+  }
+  .fact:last-child { border-right: 0; }
+  .fact dt {
+    color: var(--muted);
+    font-size: .82rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+  }
+  .fact dd {
+    margin: 3px 0 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .notices {
+    margin-bottom: 16px;
+    border: 1px solid #e5d6b7;
+    border-radius: 8px;
+    background: #fffdf6;
+  }
+  .notices summary {
+    padding: 9px 12px;
+    cursor: pointer;
+    color: #74571e;
+    font-size: .95rem;
+    font-weight: 650;
+  }
+  .notices ul {
+    margin: 0;
+    padding: 0 28px 12px;
+    color: var(--muted);
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+  }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 18px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: .92rem;
+  }
+  .chart-card {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    padding: 14px 16px 10px;
+  }
+  .chart-card.hero { margin-bottom: 14px; }
+  .chart-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .chart-heading { min-width: 0; }
+  .chart-head select {
+    min-height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 8px;
+    background: var(--surface);
+    font-size: .88rem;
+    font-weight: 650;
+  }
+  .chart-subtitle {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: .9rem;
+  }
+  .legend {
+    min-height: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 14px;
+    margin-top: 7px;
+    font-size: .88rem;
+    color: var(--muted);
+  }
+  .legend span { overflow-wrap: anywhere; }
+  .key {
+    display: inline-block;
+    width: 13px;
+    height: 0;
+    margin-right: 5px;
+    vertical-align: .16em;
+    border-top: 3px solid var(--series);
+  }
+  .key.dash { border-top-style: dashed; }
+  .key.dot { border-top-style: dotted; }
+  .plot {
+    position: relative;
+    margin-top: 2px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 235px;
+    touch-action: pan-y;
+  }
+  .chart-card.hero canvas { height: 270px; }
+  .cursor, .brush {
+    position: absolute;
+    top: 8px;
+    bottom: 34px;
+    pointer-events: none;
+  }
+  .cursor { width: 1px; background: #445a74b0; }
+  .brush { border-inline: 1px solid #1859b5a8; background: #1859b522; }
+  .readout {
+    height: calc(var(--readout-lines, 1) * 1.26rem + 5px);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding-top: 4px;
+    border-top: 1px solid #e9eef4;
+    color: var(--muted);
+    font: .84rem/1.5 var(--mono);
+    align-content: flex-start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .readout b { color: var(--ink); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  #system-grid { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+  .view-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .view-footer span {
+    color: var(--muted);
+    font: .78rem/1.4 var(--mono);
+  }
+  section + section { margin-top: 24px; }
+  @media (max-width: 1100px) {
+    .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .fact:nth-child(3n) { border-right: 0; }
+    .fact:nth-child(-n + 3) { border-bottom: 1px solid #e8edf3; }
+  }
+  @media (max-width: 820px) {
+    .grid, #system-grid { grid-template-columns: minmax(0, 1fr); }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact:nth-child(2n) { border-right: 0; }
+    .fact:nth-child(-n + 4) { border-bottom: 1px solid #e8edf3; }
+  }
+  @media (max-width: 520px) {
+    .wrap { width: calc(100% - 24px); }
+    .facts { grid-template-columns: minmax(0, 1fr); }
+    .fact { border-right: 0; border-bottom: 1px solid #e8edf3; }
+    .fact:last-child { border-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap masthead-row">
+    <div>
+      <h1>Vector Search Run Viewer <span class="version">v2</span></h1>
+      <p class="meta" id="run-meta">Drop a run folder to inspect proxy, node, and client logs.</p>
+    </div>
+    <div class="actions">
+      <button type="button" id="open">Choose folder</button>
+      <input type="file" id="folder" webkitdirectory multiple hidden aria-label="Run folder">
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="message" id="load-message" role="status" hidden></p>
+
+  <section class="drop-zone" id="drop-zone" aria-label="Drop a run folder">
+    <div class="drop-copy">
+      <div class="drop-symbol" aria-hidden="true">↓</div>
+      <h2>Drop a run folder</h2>
+      <p>Drag a run or arm folder here. You can also drop several files from one process. The browser reads them locally.</p>
+      <button type="button" id="choose-empty" class="primary">Choose folder</button>
+    </div>
+  </section>
+
+  <div id="dashboard" hidden>
+    <dl class="facts" id="facts" aria-label="Run facts"></dl>
+    <details class="notices" id="notices" hidden>
+      <summary id="notices-summary"></summary>
+      <ul id="notices-list"></ul>
+    </details>
+
+    <section aria-label="Request rate">
+      <div class="section-head">
+        <div>
+          <h2>Request rate</h2>
+          <p class="chart-subtitle">Arrival and successful completion, normalized to requests per second.</p>
+        </div>
+        <p class="hint">Hover to inspect · drag to zoom · double-click to reset</p>
+      </div>
+      <div class="chart-card hero" id="rate-chart"></div>
+    </section>
+
+    <section aria-label="System overview">
+      <div class="section-head">
+        <div>
+          <h2>System overview</h2>
+          <p class="chart-subtitle">Client latency, proxy-side traffic, and Recall@10 over time.</p>
+        </div>
+      </div>
+      <div class="grid" id="system-grid">
+        <div class="chart-card" id="latency-chart"></div>
+        <div class="chart-card" id="traffic-chart"></div>
+        <div class="chart-card" id="recall-chart"></div>
+      </div>
+    </section>
+
+    <section aria-label="Search nodes">
+      <div class="section-head">
+        <div>
+          <h2>Search nodes</h2>
+          <p class="chart-subtitle">Per-node service, FAISS execution, recall, controller state, and queue pressure.</p>
+        </div>
+      </div>
+      <div class="grid" id="node-grid">
+        <div class="chart-card" id="node-latency-chart"></div>
+        <div class="chart-card" id="faiss-chart"></div>
+        <div class="chart-card" id="queue-chart"></div>
+        <div class="chart-card" id="node-recall-chart"></div>
+        <div class="chart-card" id="probe-chart"></div>
+        <div class="chart-card" id="health-chart"></div>
+      </div>
+    </section>
+
+    <div class="view-footer">
+      <span id="window-label"></span>
+      <button type="button" id="reset-view" hidden>Reset zoom</button>
+    </div>
+  </div>
+</main>
+
+<div class="drop-overlay" id="drop-overlay">Drop run folder or files</div>
+
+<script src="run-log-viewer-v2.js"></script>
+</body>
+</html>

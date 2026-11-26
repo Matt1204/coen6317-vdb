@@ -1,0 +1,24 @@
+# Fixed 512 for the GloVe-100 experiments.
+node_id: glove100-node-1
+index:
+  path: ../assets/derived/glove100/index/index.faiss
+  manifest_path: ../assets/derived/glove100/index/index-manifest.json
+http:
+  host: 127.0.0.1
+  port: 8000
+initial_nprobe: 512
+queue_capacity: 32
+faiss_threads: 1
+blas_threads: 1
+output_root: ../runs
+shutdown_grace_s: 30.0
+status_window_s: 2.0
+selection_path: ../assets/derived/glove100/selection/recall90-v2/selection.json
+health:
+  budget_ms: 10.0
+  queue_weight: 0.30
+  latency_weight: 0.25
+  age_weight: 0.20
+  miss_weight: 0.15
+  error_weight: 0.10
+mode: fixed
