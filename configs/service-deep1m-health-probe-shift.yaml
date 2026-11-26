@@ -1,0 +1,32 @@
+node_id: deep1m-node-1
+index:
+  path: ../assets/derived/deep1m/index/index.faiss
+  manifest_path: ../assets/derived/deep1m/index/index-manifest.json
+mode: adaptive
+initial_nprobe: 512
+queue_capacity: 32
+faiss_threads: 1
+blas_threads: 1
+output_root: ../runs
+status_window_s: 2.0
+selection_path: ../assets/derived/deep1m/selection/recall90-v2/selection.json
+health:
+  budget_ms: 32.0
+  queue_weight: 0.30
+  latency_weight: 0.25
+  age_weight: 0.20
+  miss_weight: 0.15
+  error_weight: 0.10
+controller:
+  algorithm: health
+  candidate_nprobes: [64, 128, 256, 512]
+  window_s: 2.0
+  interval_s: 0.5
+  min_samples: 20
+  cooldown_s: 3.0
+  up_cooldown_s: 10.0
+  up_max_qps: 30.0
+  lower_health: 55.0
+  upper_health: 82.0
+  sustained_down_health:
+    512: 68.0

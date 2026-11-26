@@ -1,0 +1,53 @@
+name: deep1m-pilot
+dataset: deep1m
+compose_file: ../../deploy/compose.local.yaml
+proxy_config: ../../deploy/proxy.local.yaml
+image: coen6317-vdb:local
+faiss_threads: 1
+blocks: 1
+arm_order_seed: 9  # Preserve the listed order for the four 1-CPU arms.
+runner:
+  schedule: "150:20"
+  warmup: "20:15"
+  processes: 4
+  max_inflight_per_process: 512
+  max_send_rps: 275
+  request_timeout_s: 1.0
+  max_scheduler_lag_p95_ms: 5.0
+  max_scheduler_lag_p99_ms: 100.0
+  seed: 20261121
+arms:
+  - name: nprobe-512
+    node_cpus: [1]
+    node_config: ../service-deep1m-fixed512.yaml
+    policy: round_robin
+    schedule: "30:20,45:20,65:20"
+  - name: nprobe-256
+    node_cpus: [1]
+    node_config: ../service-deep1m-fixed256.yaml
+    policy: round_robin
+    schedule: "40:20,60:20,85:20"
+  - name: nprobe-128
+    node_cpus: [1]
+    node_config: ../service-deep1m-fixed128.yaml
+    policy: round_robin
+    schedule: "75:20,105:20,140:20"
+  - name: nprobe-64
+    node_cpus: [1]
+    node_config: ../service-deep1m-fixed64.yaml
+    policy: round_robin
+    schedule: "100:20,150:20"
+  - name: nprobe-32
+    node_cpus: [1]
+    node_config: ../service-deep1m-fixed32.yaml
+    policy: round_robin
+  - name: nprobe-256-half-cpu
+    node_cpus: [0.5]
+    node_config: ../service-deep1m-fixed256.yaml
+    policy: round_robin
+    schedule: "25:20,35:20,45:20"
+  - name: nprobe-256-half-cpu-at-25
+    node_cpus: [0.5]
+    node_config: ../service-deep1m-fixed256.yaml
+    policy: round_robin
+    schedule: "25:20"

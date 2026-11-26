@@ -32,6 +32,8 @@ dataset through `select` before running the scenarios.
 · [SIFT1M plan](docs/design/sift1m-experiment-plan.md)
 · [GloVe-100 plan](docs/design/glove100-experiment-plan.md)
 · [GloVe-100 results](docs/validation/glove100-formal-results.md)
+· [Deep1M plan](docs/design/Deep1M-experiment-plan.md)
+· [Deep1M results](docs/validation/deep1m-formal-results.md)
 
 Prepared data and raw logs live under `assets/` and `runs/`. Open a local
 run folder in the [log viewer](run-log-viewer.html) or [viewer v2](run-log-viewer-v2.html).
