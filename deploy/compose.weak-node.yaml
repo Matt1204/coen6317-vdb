@@ -1,9 +1,0 @@
-# Load this after compose.local.yaml. Use NODE_CPUS=1 for this scenario.
-services:
-  node-1:
-    cpus: ${NODE_CPUS}
-  node-2:
-    cpus: ${NODE_CPUS}
-  node-3:
-    # Give the weak node up to a quarter of a CPU core.
-    cpus: 0.25

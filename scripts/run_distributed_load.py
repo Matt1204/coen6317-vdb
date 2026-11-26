@@ -2,14 +2,17 @@
 
 import argparse
 import asyncio
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 import json
 import math
+from multiprocessing import get_context
 from pathlib import Path
 import platform
+from queue import SimpleQueue
 import random
+from threading import Thread
 from time import perf_counter
 from uuid import uuid4
 
@@ -185,38 +188,65 @@ def summary_rows(rows, deadline_ms=None):
 
 class JsonlSink:
     def __init__(self, path):
-        self.path = Path(path)
-        self.stream = self.path.open("x", encoding="utf-8")
-        self.written = 0
+        self.queue = SimpleQueue()
+        self.error = None
+        stream = Path(path).open("x", encoding="utf-8")
+        self.writer = Thread(target=self._write_rows, args=(stream,), name="runner-jsonl")
+        try:
+            self.writer.start()
+        except BaseException:
+            stream.close()
+            raise
 
     def emit(self, row):
-        self.stream.write(json.dumps(row, allow_nan=False) + "\n")
-        self.written += 1
-        if self.written % 128 == 0:
-            self.stream.flush()
+        if self.error is None:
+            self.queue.put(row)
+
+    def _write_rows(self, stream):
+        try:
+            with stream:
+                for count, row in enumerate(iter(self.queue.get, None), start=1):
+                    stream.write(json.dumps(row, allow_nan=False) + "\n")
+                    if count % 128 == 0:
+                        stream.flush()
+        except Exception as error:
+            self.error = error
 
     def close(self):
-        self.stream.flush()
-        self.stream.close()
+        self.queue.put(None)
+        self.writer.join()
+        if self.error is not None:
+            raise self.error
+
+
+def encode_vectors(queries, query_ids):
+    return {
+        query_id: json.dumps(
+            queries[query_id].tolist(), separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        for query_id in set(query_ids)
+    }
 
 
 async def closed_loop(args, queries, truth, query_ids, output_file):
     prefix = uuid4().hex
     work = iter(enumerate(query_ids, start=1))
+    vectors = encode_vectors(queries, query_ids)
     rows = []
-    sink = JsonlSink(output_file)
     limits = httpx.Limits(max_connections=args.concurrency,
                           max_keepalive_connections=args.concurrency)
     timeout = httpx.Timeout(args.request_timeout_s, connect=min(2.0, args.request_timeout_s))
+    sink = JsonlSink(output_file)
     try:
-        async with httpx.AsyncClient(base_url=args.proxy_url, timeout=timeout,
-                                     limits=limits, trust_env=False) as client:
+        async with httpx.AsyncClient(base_url=args.proxy_url, timeout=timeout, limits=limits,
+                                     headers={"Content-Type": "application/json"},
+                                     trust_env=False) as client:
             async def send_one():
                 for ordinal, query_id in work:
                     request_id = f"dist-{prefix}-{ordinal:06d}"
                     now = perf_counter()
                     row = await send_query(
-                        client, queries, truth, query_id, request_id, "baseline", origin,
+                        client, vectors[query_id], truth, query_id, request_id, "baseline", origin,
                         planned_s=now - origin, worker_id=0,
                     )
                     rows.append(row)
@@ -229,31 +259,53 @@ async def closed_loop(args, queries, truth, query_ids, output_file):
     return rows
 
 
-async def scheduled_worker(args, queries, truth, query_ids, phases, prefix, start_mono, output_file):
+async def reserve_send_time(send_times, limit):
+    while len(send_times) == limit:
+        remaining = 1 - (perf_counter() - send_times[0])
+        if remaining > 0:
+            await asyncio.sleep(remaining)
+        else:
+            send_times.popleft()
+    started = perf_counter()
+    send_times.append(started)
+    return started
+
+
+async def scheduled_worker(args, queries, truth, query_ids, phases, prefix, start_clock, output_file):
     rows = []
     pending = set()
     worker_index = getattr(args, "worker_index", 0)
-    sink = JsonlSink(output_file)
+    vectors = encode_vectors(queries, (
+        query_ids[(phase["sequence_start"] + position) % len(query_ids)]
+        for phase in phases
+        for position in range(worker_index, phase["count"], args.processes)
+    ))
+    send_times = deque()
+    send_limit = None
+    if args.max_send_rps is not None:
+        # Worker budgets add up to the cap without shared state across processes.
+        share, remainder = divmod(args.max_send_rps, args.processes)
+        send_limit = share + (worker_index < remainder)
     limits = httpx.Limits(max_connections=args.max_inflight_per_process,
                           max_keepalive_connections=min(128, args.max_inflight_per_process))
     timeout = httpx.Timeout(args.request_timeout_s, connect=min(2.0, args.request_timeout_s))
+    sink = JsonlSink(output_file)
 
     def record(row):
         rows.append(row)
         sink.emit(row)
 
     try:
-        async with httpx.AsyncClient(base_url=args.proxy_url, timeout=timeout,
-                                     limits=limits, trust_env=False) as client:
-            delay = start_mono - perf_counter()
-            if delay > 0:
-                await asyncio.sleep(delay)
-            origin = start_mono
+        async with httpx.AsyncClient(base_url=args.proxy_url, timeout=timeout, limits=limits,
+                                     headers={"Content-Type": "application/json"},
+                                     trust_env=False) as client:
+            origin = start_clock()
 
             async def execute(query_id, request_id, phase, planned):
+                started = await reserve_send_time(send_times, send_limit) if send_limit else None
                 record(await send_query(
-                    client, queries, truth, query_id, request_id, phase, origin,
-                    planned_s=planned, worker_id=worker_index,
+                    client, vectors[query_id], truth, query_id, request_id, phase, origin,
+                    planned_s=planned, worker_id=worker_index, started=started,
                 ))
 
             def finished(task):
@@ -261,9 +313,8 @@ async def scheduled_worker(args, queries, truth, query_ids, phases, prefix, star
 
             offset = 0.0
             for phase in phases:
-                worker_count = math.ceil((phase["count"] - worker_index) / args.processes)
-                for local_position in range(max(0, worker_count)):
-                    global_position = worker_index + local_position * args.processes
+                positions = range(worker_index, phase["count"], args.processes)
+                for local_position, global_position in enumerate(positions):
                     planned = offset + global_position / phase["rate"]
                     delay = origin + planned - perf_counter()
                     if delay > 0:
@@ -303,25 +354,47 @@ async def scheduled_worker(args, queries, truth, query_ids, phases, prefix, star
     return rows
 
 
-def scheduled_worker_entry(args, query_count, phases, prefix, start_mono, output_file):
-    _, _, queries, truth, query_ids = load_inputs(args.dataset, args.seed, query_count)
-    rows = asyncio.run(scheduled_worker(
-        args, queries, truth, query_ids, phases, prefix, start_mono, output_file
-    ))
-    return len(rows)
+def schedule_start():
+    return perf_counter() + 0.05
+
+
+def initialize_worker_start(ready, start):
+    global _worker_ready, _worker_start
+    _worker_ready, _worker_start = ready, start
+
+
+def shared_schedule_start():
+    # Start the trace after every worker has prepared its vectors and HTTP client.
+    if _worker_ready.wait() == 0:
+        _worker_start.value = schedule_start()
+    _worker_ready.wait()
+    return _worker_start.value
+
+
+def scheduled_worker_entry(args, query_count, phases, prefix, output_file):
+    try:
+        _, _, queries, truth, query_ids = load_inputs(args.dataset, args.seed, query_count)
+        asyncio.run(scheduled_worker(
+            args, queries, truth, query_ids, phases, prefix, shared_schedule_start, output_file,
+        ))
+    except BaseException:
+        _worker_ready.abort()
+        raise
 
 
 def scheduled_multiprocess(args, query_ids, phases, worker_files):
     prefix = uuid4().hex
-    start_mono = perf_counter() + 2.0
-    with ProcessPoolExecutor(max_workers=args.processes) as executor:
+    context = get_context()
+    ready = context.Barrier(args.processes, timeout=30)
+    start = context.Value("d", 0.0, lock=False)
+    with ProcessPoolExecutor(max_workers=args.processes, mp_context=context,
+                             initializer=initialize_worker_start, initargs=(ready, start)) as executor:
         futures = []
         for index, output_file in enumerate(worker_files):
             worker_args = argparse.Namespace(**vars(args))
             worker_args.worker_index = index
             futures.append(executor.submit(
-                scheduled_worker_entry, worker_args, len(query_ids), phases, prefix,
-                start_mono, output_file,
+                scheduled_worker_entry, worker_args, len(query_ids), phases, prefix, output_file,
             ))
         for future in futures:
             future.result()
@@ -331,8 +404,10 @@ def scheduled_multiprocess(args, query_ids, phases, worker_files):
     return rows
 
 
-async def send_query(client, queries, truth, query_id, request_id, phase, origin, planned_s, worker_id):
-    started = perf_counter()
+async def send_query(client, vector_json, truth, query_id, request_id, phase, origin,
+                     planned_s, worker_id, started=None):
+    if started is None:
+        started = perf_counter()
     sent_s = started - origin
     row = {
         "schema_version": 2, "worker_id": worker_id, "request_id": request_id,
@@ -347,9 +422,8 @@ async def send_query(client, queries, truth, query_id, request_id, phase, origin
     }
     request_finished = None
     try:
-        response = await client.post(
-            "/search", json={"request_id": request_id, "vector": queries[query_id].tolist()}
-        )
+        payload = b'{"request_id":"' + request_id.encode("ascii") + b'","vector":' + vector_json + b"}"
+        response = await client.post("/search", content=payload)
         request_finished = perf_counter()
         row["http_status"] = response.status_code
         body = response.json()
@@ -449,6 +523,7 @@ def main():
     parser.add_argument("--max-inflight-per-process", "--max-inflight",
                         dest="max_inflight_per_process", type=int, default=512)
     parser.add_argument("--processes", type=int, default=1, help="sharded scheduled-load processes")
+    parser.add_argument("--max-send-rps", type=int, help="cap aggregate scheduled sends per rolling second")
     parser.add_argument("--deadline-ms", type=float, help="also report metrics for an explicit deadline")
     parser.add_argument("--request-timeout-s", type=float, default=1.0)
     parser.add_argument("--max-scheduler-lag-p95-ms", type=float, default=5.0)
@@ -460,6 +535,11 @@ def main():
     if (args.count < 1 or args.concurrency < 1 or args.max_inflight_per_process < 1
             or args.processes < 1 or args.expected_nodes < 1):
         parser.error("Counts and connection limits must be positive")
+    if args.max_send_rps is not None:
+        if not args.schedule or args.max_send_rps < args.processes:
+            parser.error("--max-send-rps requires a schedule and at least one send/s per process")
+        if any(phase["rate"] > args.max_send_rps for phase in args.schedule):
+            parser.error("Scheduled rates must be at most --max-send-rps")
     if args.deadline_ms is not None and (not math.isfinite(args.deadline_ms) or args.deadline_ms <= 0):
         parser.error("Deadline must be positive and finite")
     if not math.isfinite(args.request_timeout_s) or args.request_timeout_s <= 0:
@@ -511,6 +591,7 @@ def main():
         "max_inflight_per_process": args.max_inflight_per_process,
         "max_inflight_total": args.max_inflight_per_process * worker_count,
         "max_inflight": args.max_inflight_per_process,
+        "max_send_rps": args.max_send_rps,
         "processes": worker_count, "schedule": schedule, "status_before": status_before,
     }
     write_json(args.output / "config.json", config)
@@ -531,7 +612,7 @@ def main():
         elif args.schedule:
             rows = asyncio.run(scheduled_worker(
                 args, queries, truth, query_ids, args.schedule, uuid4().hex,
-                perf_counter() + 0.05, worker_files[0],
+                schedule_start, worker_files[0],
             ))
         else:
             rows = asyncio.run(closed_loop(args, queries, truth, query_ids, worker_files[0]))

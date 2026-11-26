@@ -40,6 +40,7 @@ class RunnerConfig(StrictModel):
     warmup: Schedule | None = None
     processes: PositiveInt
     max_inflight_per_process: PositiveInt
+    max_send_rps: PositiveInt | None = None
     request_timeout_s: PositiveFloat
     max_scheduler_lag_p95_ms: PositiveFloat
     max_scheduler_lag_p99_ms: PositiveFloat
