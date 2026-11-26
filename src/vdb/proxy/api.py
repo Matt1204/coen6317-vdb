@@ -28,7 +28,7 @@ ERRORS = {
     "observation_failed": (503, "Proxy observation is unavailable."),
     "request_too_large": (413, "Search request exceeds 1 MiB."),
     "no_available_node": (503, "No search node is available."),
-    "proxy_busy": (503, "The selected search node has no available proxy slot."),
+    "proxy_busy": (503, "No available search node has a free proxy slot."),
     "upstream_timeout": (504, "Search node request timed out."),
     "upstream_unreachable": (502, "Could not connect to the search node."),
     "upstream_failed": (502, "Search node request failed."),
@@ -50,6 +50,7 @@ class ProxyRuntime:
         self.outcomes: Counter[str] = Counter()
         self.telemetry: ProxyTelemetry | None = None
         self.started_at: str | None = None
+        self.event_loop_lag_ms: float | None = None
         self.accepting = False
         self.failure_reason: str | None = None
         self.on_fatal: Callable[[], None] | None = None
@@ -70,6 +71,7 @@ class ProxyRuntime:
             "schema_version": 1,
             "policy": self.config.policy,
             "index_id": self.expected.index_id,
+            "event_loop_lag_ms": self.event_loop_lag_ms,
             "nodes": [node.snapshot(now) for node in self.nodes.values()],
         }
 
@@ -97,6 +99,7 @@ class ProxyRuntime:
         if event.outcome is None:
             self.fail("missing_terminal_records")
             return
+        event.event_loop_lag_ms = self.event_loop_lag_ms
         self.outcomes[event.outcome] += 1
         self.telemetry.emit("requests", event.record())
 
@@ -149,6 +152,17 @@ def _request_id(body: bytes) -> str | None:
 async def _disconnected(request: Request):
     while (await request.receive())["type"] != "http.disconnect":
         pass
+
+
+async def _sample_event_loop_lag(runtime: ProxyRuntime, interval_s: float = 0.1):
+    scheduled = monotonic() + interval_s
+    while True:
+        await asyncio.sleep(max(0.0, scheduled - monotonic()))
+        now = monotonic()
+        runtime.event_loop_lag_ms = max(0.0, (now - scheduled) * 1000)
+        scheduled += interval_s
+        if scheduled < now:
+            scheduled = now + interval_s
 
 
 def _reply_health(headers: httpx.Headers) -> tuple[float | None, int | None]:
@@ -247,9 +261,12 @@ async def _serve_search(runtime: ProxyRuntime, request: Request) -> Response:
         payload = bytearray()
         async for chunk in request.stream():
             if len(payload) + len(chunk) > MAX_REQUEST_BYTES:
+                event.body_read_ms = (monotonic() - event.received_at) * 1000
                 return runtime.error(event, "request_too_large")
             payload.extend(chunk)
         body = bytes(payload)
+        event.body_read_ms = (monotonic() - event.received_at) * 1000
+        routing_started = monotonic()
         # Read the ID for the log. The node validates the query.
         event.request_id = _request_id(body)
         if not runtime.admitting:
@@ -258,18 +275,18 @@ async def _serve_search(runtime: ProxyRuntime, request: Request) -> Response:
         # Choose and reserve together so another request sees this slot in use.
         now = monotonic()
         event.view = tuple(node.view(now) for node in runtime.nodes.values() if node.state == "up")
-        decision = runtime.router.choose(event.view)
-        event.node_id, event.candidates, event.decision_rule = decision.node_id, decision.candidates, decision.rule
+        limit = runtime.config.upstream.max_connections_per_node
+        eligible = tuple(view for view in event.view if view.inflight < limit)
+        decision = runtime.router.choose(eligible)
         if decision.node_id is None:
-            return runtime.error(event, "no_available_node")
+            event.routing_ms = (monotonic() - routing_started) * 1000
+            return runtime.error(event, "proxy_busy" if event.view else "no_available_node")
+        event.node_id, event.candidates, event.decision_rule = decision.node_id, decision.candidates, decision.rule
         node = runtime.nodes[decision.node_id]
-        # If the chosen node is out of proxy slots, the request ends here.
-        if node.inflight >= runtime.config.upstream.max_connections_per_node:
-            return runtime.error(event, "proxy_busy")
-
         node.inflight += 1
         reserved = node
         event.assigned_node_run_id = node.run_id
+        event.routing_ms = (monotonic() - routing_started) * 1000
         return await _forward(runtime, request, node, node.revision, body, event)
     except ClientDisconnect:
         event.outcome = "client_cancelled"
@@ -313,6 +330,9 @@ def create_app(runtime: ProxyRuntime) -> FastAPI:
                     ))
                 tasks = []
                 try:
+                    tasks.append(asyncio.create_task(
+                        _sample_event_loop_lag(runtime), name="proxy-event-loop-lag"
+                    ))
                     for node in runtime.nodes.values():
                         tasks.append(asyncio.create_task(poll_node(
                             poll_client, node, runtime.expected, runtime.config.poll,

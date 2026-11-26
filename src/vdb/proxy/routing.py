@@ -50,24 +50,28 @@ class Router:
         if len(eligible) == 1:
             node_id = eligible[0].node_id
             return Decision(node_id, (node_id,), "only_node")
-        if self.config.policy == "round_robin":
+        policy = self.config.policy
+        if policy == "round_robin":
             node_id = eligible[self.cursor % len(eligible)].node_id
             self.cursor += 1
             return Decision(node_id, (node_id,), "round_robin")
 
         first, second = self.random.sample(eligible, 2)
         candidates = (first.node_id, second.node_id)
-        health = self.config.health
-        # Fresh scores decide only when the gap is large enough. Otherwise,
-        # compare active request counts and use the sample order to break ties.
-        if (first.health is not None and second.health is not None
-                and first.health_age_ms <= health.stale_after_ms
-                and second.health_age_ms <= health.stale_after_ms
-                and abs(first.health - second.health) > health.deadband):
-            chosen = first if first.health > second.health else second
-            return Decision(chosen.node_id, candidates, "higher_health")
-        if first.inflight != second.inflight:
-            chosen = first if first.inflight < second.inflight else second
+        gap = first.inflight - second.inflight
+        tolerant = policy == "health_p2c_tolerant"
+        health_tolerance = 1 if tolerant else 0
+        if policy != "p2c_inflight" and abs(gap) <= health_tolerance:
+            health = self.config.health
+            if (first.health is not None and second.health is not None
+                    and first.health_age_ms <= health.stale_after_ms
+                    and second.health_age_ms <= health.stale_after_ms
+                    and abs(first.health - second.health) > health.deadband):
+                chosen = first if first.health > second.health else second
+                rule = "higher_health_within_inflight_tolerance" if tolerant else "higher_health"
+                return Decision(chosen.node_id, candidates, rule)
+        if gap:
+            chosen = first if gap < 0 else second
             return Decision(chosen.node_id, candidates, "fewer_inflight")
         return Decision(first.node_id, candidates, "sampled_first")
 

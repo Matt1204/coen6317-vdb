@@ -56,10 +56,13 @@ class ControllerConfig(StrictModel):
     interval_s: float = Field(gt=0)
     min_samples: int = Field(ge=1)
     cooldown_s: float = Field(ge=0)
+    up_cooldown_s: float | None = Field(default=None, ge=0)
+    up_max_qps: float | None = Field(default=None, gt=0)
     lower_ms: float | None = Field(default=None, ge=0)
     upper_ms: float | None = Field(default=None, gt=0)
     lower_health: float | None = Field(default=None, ge=0, le=100)
     upper_health: float | None = Field(default=None, ge=0, le=100)
+    sustained_down_health: dict[int, float] | None = None
 
     @model_validator(mode="after")
     def check_policy(self):
@@ -69,10 +72,17 @@ class ControllerConfig(StrictModel):
                      else (self.lower_health, self.upper_health))
         if low is None or high is None or low >= high:
             raise ValueError("Explicit ordered thresholds are required for the selected algorithm")
-        if self.algorithm == "latency" and (self.lower_health is not None or self.upper_health is not None):
+        if self.algorithm == "latency" and (
+            self.lower_health is not None or self.upper_health is not None or self.sustained_down_health is not None
+        ):
             raise ValueError("Health thresholds are inapplicable to latency control")
         if self.algorithm == "health" and (self.lower_ms is not None or self.upper_ms is not None):
             raise ValueError("Latency thresholds are inapplicable to health control")
+        for probe, threshold in (self.sustained_down_health or {}).items():
+            if probe not in self.candidate_nprobes[1:]:
+                raise ValueError("Sustained down thresholds require a candidate above the floor")
+            if not low < threshold < high:
+                raise ValueError("Sustained down thresholds must fall between lower_health and upper_health")
         return self
 
 
