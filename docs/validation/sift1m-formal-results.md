@@ -104,7 +104,7 @@ matched node request records that contain a queue measurement.
 
 Prepare SIFT1M through `select`, then build once and run from the
 repository root. [Dataset preparation](../dataset-setup.md) ·
-[Experiment plan](../design/experiment-plan.md)
+[SIFT1M experiment plan](../design/sift1m-experiment-plan.md)
 
 ```bash
 docker build -t coen6317-vdb:local -f deploy/Dockerfile .

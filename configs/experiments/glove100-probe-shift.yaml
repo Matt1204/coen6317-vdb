@@ -1,0 +1,23 @@
+name: glove100-probe-shift
+dataset: glove100
+compose_file: ../../deploy/compose.local.yaml
+proxy_config: ../../deploy/proxy.local.yaml
+image: coen6317-vdb:local
+faiss_threads: 1
+blocks: 1
+arm_order_seed: 20261121
+runner:
+  schedule: "75:16,150:16,210:24,60:22"
+  warmup: "24:20"
+  processes: 4
+  max_inflight_per_process: 512
+  max_send_rps: 275
+  request_timeout_s: 1.0
+  max_scheduler_lag_p95_ms: 5.0
+  max_scheduler_lag_p99_ms: 100.0
+  seed: 20261121
+arms:
+  - name: adaptive
+    node_cpus: [1, 1, 1]
+    node_config: ../service-glove100-health-probe-shift.yaml
+    policy: round_robin

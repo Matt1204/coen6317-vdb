@@ -22,17 +22,19 @@ The demo node listens at `127.0.0.1:8001`. Check `/health` or send
 `assets/demo/query.json` to `POST /search`. Use the
 [runbook](docs/runbook.md) for a three-node demo and Docker Compose.
 
-## SIFT1M experiments
+## Experiments
 
-The formal study covers Scale Out, Probe Shift, and Weak Node. The
+The SIFT1M study covers Scale Out, Probe Shift, and Weak Node. The
 [results](docs/validation/sift1m-formal-results.md) include the measured
 outcomes and one command per scenario to reproduce them. Prepare the
 dataset through `select` before running the scenarios.
 [Dataset setup](docs/dataset-setup.md) · [Scenario files](configs/experiments/)
-· [Experiment plan](docs/design/experiment-plan.md)
+· [SIFT1M plan](docs/design/sift1m-experiment-plan.md)
+· [GloVe-100 plan](docs/design/glove100-experiment-plan.md)
+· [GloVe-100 results](docs/validation/glove100-formal-results.md)
 
 Prepared data and raw logs live under `assets/` and `runs/`. Open a local
-run folder in the [log viewer](run-log-viewer.html).
+run folder in the [log viewer](run-log-viewer.html) or [viewer v2](run-log-viewer-v2.html).
 
 ## Project map
 

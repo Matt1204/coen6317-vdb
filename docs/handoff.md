@@ -16,8 +16,8 @@ uses this same node API behind the [routing proxy](design/distributed-routing.md
 - `configs/`: per-dataset offline configuration and measured fixed/latency/health
   service configurations. The 90% mean calibration Recall@10 floor is enforced
   through the selection artifact. The
-  [experiment plan](design/experiment-plan.md#locked-settings) records the
-  settings selected for the formal SIFT1M study.
+  [SIFT1M experiment plan](design/sift1m-experiment-plan.md#locked-settings)
+  records the settings selected for the formal study.
 - `scripts/check_sift1m_service.py`: despite its historical name, supports all
   three profiles; compares real HTTP responses with the shared offline core and
   checks persisted logs after shutdown.

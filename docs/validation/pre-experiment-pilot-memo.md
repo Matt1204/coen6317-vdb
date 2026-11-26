@@ -55,5 +55,6 @@ latency p95 stayed near 1 ms. At 600 requests/s with probe 128, both CPU
 configurations met the pacing limits and had substantial upstream failures.
 
 The shared HTTP path can constrain throughput before the nodes reach their
-single-node rates. The [SIFT1M experiment plan](../design/experiment-plan.md#locked-settings)
+single-node rates. The
+[SIFT1M experiment plan](../design/sift1m-experiment-plan.md#locked-settings)
 records the resource and traffic limits selected after this pilot.
