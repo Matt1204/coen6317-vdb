@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from vdb.local_time import MONTREAL, montreal_stamp
 
 ENV_PATH = ROOT / "deploy" / ".env"
-POLICIES = {"round_robin": "round-robin", "health_p2c": "health-p2c"}
+POLICIES = ("round_robin", "p2c_inflight", "health_p2c", "health_p2c_tolerant")
 
 
 def read_env(text):
@@ -36,7 +36,8 @@ def replace_run_id(text, run_id):
 
 
 def run_folder_name(dataset, mode, policy, when):
-    return f"{montreal_stamp(when)}_{dataset}-{mode}-{POLICIES[policy]}"
+    policy_slug = policy.replace("_", "-")
+    return f"{montreal_stamp(when)}_{dataset}-{mode}-{policy_slug}"
 
 
 def unused_name(parent, name):
@@ -65,7 +66,8 @@ def main():
             "Check DATASET and MODE in deploy/.env.\n"
         )
     if policy not in POLICIES:
-        raise SystemExit("POLICY in deploy/.env must be round_robin or health_p2c.\n")
+        choices = ", ".join(POLICIES)
+        raise SystemExit(f"POLICY in deploy/.env must be one of: {choices}.\n")
 
     when = datetime.now(MONTREAL)
     name = unused_name(ROOT / "runs", run_folder_name(dataset, mode, policy, when))

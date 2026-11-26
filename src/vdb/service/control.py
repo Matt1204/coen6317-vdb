@@ -34,38 +34,66 @@ def validate_selection(config, manifest):
     return selection
 
 
-def evaluate(config, status, current, last_change_ns, now_ns):
+def evaluate(config, status, current, last_change_ns, now_ns, *, previous=None):
     recent = status["recent"]
     samples = recent["sample_count"] if config.algorithm == "latency" else recent["outcome_count"]
     p95 = recent["p95_service_ms"]
     score = status["health_score"]
-    remaining = max(0.0, config.cooldown_s - (now_ns - last_change_ns) / 1e9) if last_change_ns is not None else 0.0
+    sampled_ns = status.get("sampled_ns", now_ns)
+    arrival_qps = recent.get("arrival_count", samples) / config.window_s
+    elapsed_s = (now_ns - last_change_ns) / 1e9 if last_change_ns is not None else math.inf
+    down_remaining = max(0.0, config.cooldown_s - elapsed_s)
+    up_cooldown_s = config.up_cooldown_s if config.up_cooldown_s is not None else config.cooldown_s
+    up_remaining = max(0.0, up_cooldown_s - elapsed_s)
     probes = config.candidate_nprobes
     position = probes.index(current)
     next_probe, reason = current, "deadband"
+    sustained_down = False
+    if config.algorithm == "latency":
+        down = p95 is not None and p95 > config.upper_ms
+        up = p95 is not None and p95 < config.lower_ms
+    else:
+        down = score < config.lower_health
+        up = score > config.upper_health
+        threshold = (config.sustained_down_health or {}).get(current)
+        sustained_down = (
+            not down and threshold is not None and score < threshold and previous is not None
+            and previous["old_nprobe"] == current and previous["samples"] >= config.min_samples
+            and previous["window_end_ns"] < sampled_ns and previous["health_score"] < threshold
+        )
+    remaining = 0.0
     if samples < config.min_samples:
         reason = "insufficient_samples"
-    elif remaining > 0:
-        reason = "cooldown"
-    else:
-        down = (p95 is not None and p95 > config.upper_ms) if config.algorithm == "latency" else score < config.lower_health
-        up = (p95 is not None and p95 < config.lower_ms) if config.algorithm == "latency" else score > config.upper_health
-        if down:
+    elif down or sustained_down:
+        remaining = down_remaining
+        if remaining > 0:
+            reason = "cooldown"
+        else:
             reason = "down" if position else "at_floor"
             next_probe = probes[max(0, position - 1)]
-        elif up:
-            if config.algorithm == "health" and recent.get("failure_count", 0):
+    elif up:
+        remaining = up_remaining
+        if remaining > 0:
+            reason = "cooldown"
+        else:
+            if config.up_max_qps is not None and arrival_qps > config.up_max_qps:
+                reason = "load_too_high"
+            elif config.algorithm == "health" and recent.get("failure_count", 0):
                 reason = "errors_present"
             else:
                 reason = "up" if position < len(probes) - 1 else "at_ceiling"
                 next_probe = probes[min(len(probes) - 1, position + 1)]
     # The window ends when the node measured load, even if the decision comes later.
-    sampled_ns = status.get("sampled_ns", now_ns)
-    return {"decision_ns": now_ns, "window_start_ns": sampled_ns - int(config.window_s * 1e9),
-            "window_end_ns": sampled_ns, "samples": samples, "p95_ms": p95, "health_score": score,
-            "algorithm": config.algorithm, "old_nprobe": current, "new_nprobe": next_probe,
-            "reason": reason, "cooldown_remaining_s": remaining,
-            "overload_at_floor": reason == "at_floor"}
+    decision = {"decision_ns": now_ns, "window_start_ns": sampled_ns - int(config.window_s * 1e9),
+                "window_end_ns": sampled_ns, "samples": samples, "p95_ms": p95, "health_score": score,
+                "algorithm": config.algorithm, "arrival_qps": arrival_qps,
+                "up_max_qps": config.up_max_qps,
+                "old_nprobe": current, "new_nprobe": next_probe,
+                "reason": reason, "cooldown_remaining_s": remaining,
+                "overload_at_floor": reason == "at_floor"}
+    if reason == "down" and sustained_down:
+        decision["down_trigger"] = "sustained_health"
+    return decision
 
 
 async def run_controller(runtime):
@@ -76,7 +104,8 @@ async def run_controller(runtime):
         await asyncio.sleep(max(0, scheduled - runtime.now_ns()) / 1e9)
         state = runtime.health_sample or snapshot(runtime)
         now = runtime.now_ns()
-        decision = evaluate(config, state, runtime.current_nprobe, runtime.last_change_ns, now)
+        decision = evaluate(config, state, runtime.current_nprobe, runtime.last_change_ns, now,
+                            previous=runtime.last_decision)
         decision["scheduled_ns"] = scheduled
         decision["status_sequence"] = state["sequence"]
         decision["accepting"] = runtime.ready

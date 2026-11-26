@@ -459,8 +459,10 @@ const controllerTypes = new Map([
   ["latency", ["Adaptive · latency-based", "Each node adjusts nprobe using recent P95 queue + search latency."]]
 ]);
 const routingPolicies = new Map([
-  ["health_p2c", ["Health-aware power of two choices", "The proxy samples two ready nodes. It prefers the higher health score when both scores are fresh and the gap exceeds the threshold. Otherwise it favors fewer in-flight requests."]],
-  ["round_robin", ["Round robin", "The proxy cycles through ready nodes."]]
+  ["round_robin", ["Round robin", "The proxy cycles through ready nodes with a free slot."]],
+  ["p2c_inflight", ["In-flight P2C", "Of two sampled nodes, the proxy favors fewer in-flight requests."]],
+  ["health_p2c", ["Health P2C", "The proxy compares in-flight counts and fresh health scores for two sampled nodes."]],
+  ["health_p2c_tolerant", ["Tolerant health P2C", "Fresh, sufficiently different health scores can decide when the sampled nodes differ by at most one in-flight request."]]
 ]);
 
 function datasetProfile(manifest) {

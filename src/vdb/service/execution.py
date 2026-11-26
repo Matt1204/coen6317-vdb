@@ -169,6 +169,7 @@ class ServiceRuntime:
         return reply
 
     def try_submit(self, context, prepared_query):
+        self.window.add_arrival(context.received_ns)
         if self.telemetry.failed.is_set():
             self.fail(self.telemetry.failure_reason)
         if not self.ready:

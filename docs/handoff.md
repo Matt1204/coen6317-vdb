@@ -1,8 +1,7 @@
 # Search-node handoff
 
-This branch supplies the reusable vector-search core and web service. It searches
-precomputed vectors; it does not train an embedding model or convert text/images
-into embeddings. The teammate can build the proxy against the existing API.
+The search core and node serve precomputed vectors. The distributed system
+uses this same node API behind the [routing proxy](design/distributed-routing.md).
 
 ## Delivered components
 
@@ -16,8 +15,9 @@ into embeddings. The teammate can build the proxy against the existing API.
   telemetry, readiness and graceful shutdown.
 - `configs/`: per-dataset offline configuration and measured fixed/latency/health
   service configurations. The 90% mean calibration Recall@10 floor is enforced
-  through the selection artifact. Budgets and controller thresholds are development
-  starting values, to be frozen after service profiling.
+  through the selection artifact. The
+  [experiment plan](design/experiment-plan.md#locked-settings) records the
+  settings selected for the formal SIFT1M study.
 - `scripts/check_sift1m_service.py`: despite its historical name, supports all
   three profiles; compares real HTTP responses with the shared offline core and
   checks persisted logs after shutdown.
@@ -85,18 +85,14 @@ lowest passing nprobe). Controllers move one candidate at a time. At the floor,
 overload is reported; accuracy limits are not relaxed. These are development
 parameters, not a validated end-to-end SLO or an optimal controller.
 
-## Verification and remaining integration work
+## Verification
 
 The checked-in [validation report](validation/search-node-handoff.md) records the
 completed measurements and checks, with their limitations. Calibration uses only
 the saved calibration split; evaluation queries remain held out. A 90% calibration
 average is not a per-query or future-workload guarantee.
 
-The teammate's next work is the proxy, status freshness/availability handling,
-routing baselines, optional Redis transport, and the distributed experiment runner.
-The team must then freeze development parameters and evaluate all three datasets
-on held-out queries with identical resources and arrivals, counting every failed,
-late and rejected request. Compare fixed effort, local adaptation, health routing
-and their combination. Record commit/configuration identities and generator lag.
-The current local traffic checks do not establish capacity, SLO success or a
-performance advantage.
+The [SIFT1M results](validation/sift1m-formal-results.md) cover the distributed
+measurements and provide replay commands. The
+[runbook](runbook.md#versioned-scenarios) explains how to archive a run and
+inspect its records.

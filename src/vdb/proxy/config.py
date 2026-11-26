@@ -8,7 +8,7 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, 
 import yaml
 
 
-Policy = Literal["round_robin", "health_p2c"]
+Policy = Literal["round_robin", "p2c_inflight", "health_p2c", "health_p2c_tolerant"]
 # Each URL gives the node's address. The proxy adds the endpoint path.
 ORIGIN = re.compile(r"http://(?:\[[0-9a-f:.]+\]|[^:/\[\]?#@\\\s\x00-\x1f\x7f]+)(?::[0-9]+)?/?",
                     re.IGNORECASE)

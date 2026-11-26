@@ -36,6 +36,9 @@ The development hypothesis is:
 
 `H = 100 * (1 - (0.30*Q + 0.25*L + 0.20*A + 0.15*D + 0.10*E))`.
 
+The SIFT1M experiment profiles pin these weights, a 10 ms local budget, and
+a 2 s window. The adaptive thresholds are in the [SIFT1M experiment plan](experiment-plan.md#locked-settings).
+
 Weights are configurable, nonnegative and must sum to one. Unready nodes score
 zero. Without a health config, score/version/components remain null for backward
 compatibility. The API always exposes raw components and the budget as well.
@@ -66,17 +69,32 @@ versioned status; it is not part of core search.
 Above upper_ms, descend one candidate; below lower_ms, ascend one candidate;
 otherwise hold. Threshold equality holds. This reproduces the documented baseline.
 
-`adaptive` with `algorithm: health`: use the composite health score. Below
-lower_health, descend one candidate; above upper_health, ascend one candidate;
-otherwise hold. Threshold equality holds.
+`adaptive` with `algorithm: health`: use the composite health score. The base
+rule steps down one candidate below `lower_health` and up one candidate above
+`upper_health`.
+
+`sustained_down_health` optionally sets a second threshold for each configured
+probe above the floor. Two consecutive checks at the same probe with distinct
+health samples, enough outcomes, and both scores below that threshold can step
+down after the usual cooldown. Such transitions log `down_trigger: sustained_health`.
 
 Health control also holds a proposed upward move while any eligible failure
 remains in the window (`errors_present`); failures must not be mistaken for spare
 capacity merely because failed searches provide few successful latency samples.
 
-Both controllers first check min_samples and cooldown. Latency uses successful
-sample count; health uses eligible terminal outcome count, including failures.
-Only actual setting changes restart cooldown. Candidate bounds always apply.
+Both controllers first check minimum samples. Latency uses successful sample
+count; health uses eligible terminal outcome count, including failures. A
+downward move uses `cooldown_s`; an upward move uses `up_cooldown_s` when set,
+or `cooldown_s` otherwise. This permits fast overload protection and slower
+quality recovery without coupling the two risks. Only actual setting changes
+restart cooldown. Candidate bounds always apply.
+When `up_max_qps` is configured, an upward quality move also requires the
+recent valid-search arrival rate (`arrival_count / window_s`) to be at or below
+that value. Arrival pressure includes work that later waits, fails, or is
+cancelled, so a saturated node cannot look idle merely because its completion
+rate is capped. This prevents a cheap lower probe from being mistaken for idle
+capacity while the node is still serving sustained high traffic. The gate never
+blocks a downward overload response.
 Windows are `(now-window_s, now]`, retain observations from older settings and
 are not cleared after a change. The health/latency status window in adaptive mode
 is controller.window_s; fixed nodes use status_window_s.

@@ -12,6 +12,7 @@ class StatusWindow:
         self.window_ns = int(window_s * 1e9)
         self.samples = deque()
         self.outcomes = deque()
+        self.arrivals = deque()
         self.budget_ms = budget_ms
 
     def prune(self, now):
@@ -19,6 +20,12 @@ class StatusWindow:
             self.samples.popleft()
         while self.outcomes and self.outcomes[0][0] <= now - self.window_ns:
             self.outcomes.popleft()
+        while self.arrivals and self.arrivals[0] <= now - self.window_ns:
+            self.arrivals.popleft()
+
+    def add_arrival(self, now):
+        self.arrivals.append(now)
+        self.prune(now)
 
     def add_outcome(self, now, failed, service_ms):
         late = self.budget_ms is not None and service_ms is not None and service_ms > self.budget_ms and not failed
@@ -33,6 +40,7 @@ class StatusWindow:
         self.prune(now)
         return {
             "window_s": self.window_ns / 1e9,
+            "arrival_count": len(self.arrivals),
             "sample_count": len(self.samples),
             "p95_queue_ms": nearest_rank([x[1] for x in self.samples]),
             "p95_search_ms": nearest_rank([x[2] for x in self.samples]),

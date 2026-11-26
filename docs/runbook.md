@@ -8,9 +8,50 @@ Run commands from the repository root. On Windows, use Git Bash and replace
 
 | Goal | Section |
 |---|---|
+| Reproduce an experiment scenario | [Versioned scenarios](#versioned-scenarios) |
 | Run the prepared index with Docker | [Docker Compose](#docker-compose) |
 | Try the demo index in separate terminals | [Local demo](#local-demo) |
 | Send a request with Postman | [API](#api) |
+
+## Versioned scenarios
+
+Prepare the dataset through `select` using the [dataset setup guide](dataset-setup.md).
+Build the local Docker image from the checkout:
+
+```bash
+docker build -t coen6317-vdb:local -f deploy/Dockerfile .
+.venv/bin/python scripts/run_scenario.py configs/experiments/probe-shift.yaml
+```
+
+The [scenario files](../configs/experiments/) define the arms, per-node CPU
+quotas, node and proxy settings files, traffic, warm-up, block count, and
+seeds. Paths to settings are relative to the scenario YAML. For scheduled
+traffic, `runner.max_send_rps` caps aggregate send starts in any rolling
+second. The [SIFT1M experiment plan](design/experiment-plan.md) sets that cap
+to 275 rps and specifies the full arm sets. The runner starts an isolated
+Compose project on a loopback port. Use `--arm` to run a subset of the arms.
+
+```bash
+.venv/bin/python scripts/run_scenario.py configs/experiments/weak-node.yaml \
+  --blocks 1 --arm health-tolerant
+```
+
+Each run under `runs/<scenario>-<timestamp>-<id>/` saves:
+
+| File | Contents |
+|---|---|
+| `scenario.yaml` and `inputs/` | Replayable scenario with the selected arms, effective block count, Docker image ID, and copies of the Compose, node, and proxy inputs |
+| `execution.json` | Planned arm order, process IDs, and the outcome of each arm |
+| `block-NN/.../setup/` | Effective node and proxy YAML, rendered Compose config, and the executed runner arguments |
+| `block-NN/.../runner*/` | Runner config with index and query split IDs, request logs, and metrics |
+
+Replay an archived run by giving `scripts/run_scenario.py` its
+`runs/<run-id>/scenario.yaml`. Have the recorded image and prepared dataset
+available locally. In the viewer, open the arm folder for Scale Out or
+Probe Shift and the block folder for Weak Node. A Weak Node block shares
+node logs and has a separate `runner-<arm>` folder for each policy.
+The [SIFT1M results](validation/sift1m-formal-results.md) give the formal replay
+commands and the archived runs' locations.
 
 ## Docker Compose
 
@@ -32,11 +73,13 @@ Set the dataset, node mode, and routing policy:
 DATASET=sift1m
 MODE=fixed
 POLICY=health_p2c
+NODE_CPUS=1
 ```
 
 - `DATASET`: `sift1m`, `deep1m`, or `glove100`
-- `MODE`: `fixed`, `latency`, or `health`
-- `POLICY`: `health_p2c` or `round_robin`
+- `MODE`: `fixed`, `latency`, or `health`. The formal SIFT1M Probe Shift
+  profile is `health-probe-shift`.
+- `POLICY`: `health_p2c_tolerant`, `health_p2c`, `p2c_inflight`, or `round_robin`
 
 Create one run folder per launch. The script creates `runs/<RUN_ID>/` and writes
 `RUN_ID` to `deploy/.env`.
@@ -59,7 +102,7 @@ docker compose --env-file deploy/.env -f deploy/compose.local.yaml up --build -d
 
 use Proxy's endpoint [http://127.0.0.1:9000/status](http://127.0.0.1:9000/status) and wait for `"up_nodes": 3`.
 
-### 3. Send a 500-request run
+### 3. Send a request run
 
 For one request, use [Send a search](#send-a-search).
 
@@ -74,6 +117,38 @@ The script needs the local SIFT1M artifacts and a ready proxy. It writes
 `runs/<RUN_ID>/sent-searches/`. Repeating it creates `sent-searches-2/`, then
 `sent-searches-3/`.
 
+For a configurable baseline or traffic schedule, use
+`scripts/run_distributed_load.py`. It writes under `runs/<RUN_ID>/runner/` and
+also records Recall@10, controller-visible phases and scheduler lag.
+Here `--scenario` labels the logs. Compose and the CLI flags set up the run:
+
+```bash
+# 2,000 closed-loop requests with 24 workers.
+.venv/bin/python scripts/run_distributed_load.py \
+  --scenario baseline-2000 --dataset sift1m --count 2000 --concurrency 24
+
+# Planned open-loop traffic, sharded across four generator processes.
+.venv/bin/python scripts/run_distributed_load.py \
+  --scenario probe-shift --dataset sift1m \
+  --schedule 90:16,150:16,210:18,240:20,270:24,90:22 --processes 4 --max-send-rps 275
+```
+
+The scheduled runner uses one shared clock across its processes. The summary
+reports successful end-to-end p50/p95/p99 from planned arrival, failure counts,
+Recall@10, successful completions within each plateau, and completions after
+it. A run with invalid pacing still saves its raw logs and returns a nonzero
+exit code. Pass `--deadline-ms 250` to include the historical on-time and
+useful-recall fields.
+
+See the [experiment plan](design/experiment-plan.md) for the workloads.
+
+To run the single-node Scale Out arm by itself, select it from the versioned
+scenario.
+
+```bash
+.venv/bin/python scripts/run_scenario.py configs/experiments/scale-out.yaml --arm one-node
+```
+
 ### 4. Stop and inspect logs
 
 ```bash
@@ -83,11 +158,9 @@ docker compose --env-file deploy/.env -f deploy/compose.local.yaml down
 Logs stay under `runs/<RUN_ID>/`. Each service run gets its own `proxy-*` or
 `node-*` folder.
 
-Open [run-log-viewer.html](../run-log-viewer.html) from your checkout in a
-browser, click **Open run folder**, and select `runs/<RUN_ID>/`. The viewer
-works offline. Use **Setup** to check the run settings, **System** to inspect
-proxy traffic and routing, and **Nodes** to compare node metrics over time.
-Click **Present** for the live demo layout.
+Open the [run log viewer](../run-log-viewer.html) from your checkout in a
+browser and use **Open run folder** to select the arm or shared block. The
+viewer works offline.
 
 | File | Written by | Contents |
 |---|---|---|
@@ -95,6 +168,26 @@ Click **Present** for the live demo layout.
 | `requests.jsonl` | Nodes | One request and its result per line. |
 | `nodes.jsonl` | Proxy | Node up and down observations. |
 | `control.jsonl` | Adaptive nodes | Changes to `nprobe`. Empty in fixed mode. |
+
+Install the optional plotting dependency with
+`.venv/bin/python -m pip install -e '.[report]'`. For a completion curve,
+pass runner directories with matching schedules and query splits.
+
+```bash
+weak_block=runs/weak-node-YOUR-RUN-ID/block-01
+.venv/bin/python scripts/plot_experiment.py completion weak-node.pdf --phase 1 \
+  --run 'Round robin' "$weak_block/runner-round-robin" \
+  --run 'Tolerant health P2C' "$weak_block/runner-health-tolerant"
+
+probe_arm=runs/probe-shift-YOUR-RUN-ID/block-01/adaptive
+.venv/bin/python scripts/plot_experiment.py probe-steps probe-steps.png \
+  --run 'SIFT1M Probe Shift' "$probe_arm/runner"
+```
+
+The completion command prints Recall@10 and failure counts for each arm.
+The `probe-steps` command uses the node logs alongside the
+runner directory to plot scheduled and actual request rates and one
+controller step line per replica.
 
 ## Local demo
 
@@ -222,7 +315,7 @@ A successful reply contains up to ten `ids`, their `distances`, `timing_ms`, and
 the `nprobe` used. `X-Proxy-Node` names the node that answered. Errors contain
 `error.code` and `error.message`. See the [search node API
 reference](design/search-node-api.md) and the [proxy forwarding
-details](design/distributed-routing-implementation.md#44-forwarding-post-search)
+details](design/distributed-routing.md#forwarding-and-errors)
 for the full field and error lists.
 
 ### Search nodes

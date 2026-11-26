@@ -21,8 +21,8 @@ health:
 
 upstream:
   connect_timeout_ms: 100
-  request_timeout_ms: 2000
-  max_connections_per_node: 128
-  max_keepalive_connections_per_node: 32
+  request_timeout_ms: 300
+  max_connections_per_node: 34
+  max_keepalive_connections_per_node: 34
 
 output_root: /srv/vdb/runs

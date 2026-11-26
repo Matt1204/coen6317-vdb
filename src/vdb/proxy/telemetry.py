@@ -39,7 +39,10 @@ class SearchEvent:
     outcome: str | None = None
     http_status: int | None = None
     node_http_status: int | None = None
+    body_read_ms: float | None = None
+    routing_ms: float | None = None
     upstream_ms: float | None = None
+    event_loop_lag_ms: float | None = None
 
     def record(self) -> dict:
         total_ms = (monotonic() - self.received_at) * 1000

@@ -1,0 +1,23 @@
+name: probe-shift
+dataset: sift1m
+compose_file: ../../deploy/compose.local.yaml
+proxy_config: ../../deploy/proxy.local.yaml
+image: coen6317-vdb:local
+faiss_threads: 1
+blocks: 1
+arm_order_seed: 20261121
+runner:
+  schedule: "90:16,150:16,210:18,240:20,270:24,90:22"
+  warmup: "24:20"
+  processes: 4
+  max_inflight_per_process: 512
+  max_send_rps: 275
+  request_timeout_s: 1.0
+  max_scheduler_lag_p95_ms: 5.0
+  max_scheduler_lag_p99_ms: 100.0
+  seed: 20261121
+arms:
+  - name: adaptive
+    node_cpus: [1, 1, 1]
+    node_config: ../service-sift1m-health-probe-shift.yaml
+    policy: round_robin
