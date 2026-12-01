@@ -36,7 +36,7 @@ dataset through `select` before running the scenarios.
 · [Deep1M results](docs/validation/deep1m-formal-results.md)
 
 Prepared data and raw logs live under `assets/` and `runs/`. Open a local
-run folder in the [log viewer](run-log-viewer.html) or [viewer v2](run-log-viewer-v2.html).
+run folder in the [log viewer](viewer/run-log-viewer-v2.html).
 
 ## Project map
 

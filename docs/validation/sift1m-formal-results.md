@@ -126,7 +126,7 @@ and query split ID
 
 The local archive is `runs/sift1m-formal-20261126/`. Open the relevant arm
 folder for Scale Out and Probe Shift, or the shared `block-01/` folder for
-Weak Node, in the [run log viewer](../../run-log-viewer.html). Use the
+Weak Node, in the [run log viewer](../../viewer/run-log-viewer-v2.html). Use the
 adaptive arm's `runner/` directory to regenerate the figure.
 
 ```bash

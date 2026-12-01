@@ -12,3 +12,6 @@ __pycache__/
 /build/
 /dist/
 /deploy/.env
+
+# Course handout, kept locally only.
+/docs/VDB_coen6317_project_description.md

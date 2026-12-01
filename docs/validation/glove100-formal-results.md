@@ -49,7 +49,7 @@ The recorded image ID was
 On the original host, pass the archived `scenario.yaml` to replay with
 that image. The archive includes the resolved YAMLs, runner and service
 logs, and index and split IDs. In the
-[log viewer](../../run-log-viewer.html), open either arm under
+[log viewer](../../viewer/run-log-viewer-v2.html), open either arm under
 `runs/glove100-formal-20261126/glove100-scale-out-20261126-182009-alq_l25t/block-01/`.
 
 ## Probe Shift
@@ -101,7 +101,7 @@ probe_arm=runs/glove100-formal-20261126/glove100-probe-shift-20261126-183505-61u
   --run 'GloVe-100 Probe Shift' "$probe_arm/runner"
 ```
 
-Open the same adaptive arm in the [log viewer](../../run-log-viewer.html).
+Open the same adaptive arm in the [log viewer](../../viewer/run-log-viewer-v2.html).
 The archive holds the selected run's resolved YAMLs, image ID, and raw logs.
 
 ## Weak Node
@@ -148,6 +148,6 @@ recorded queue measurements for the matched request IDs.
 
 Set `runner.schedule` to `"135:30"` to repeat the first block. Both
 archived scenarios have their resolved settings and raw logs. In the
-[log viewer](../../run-log-viewer.html), open the shared `block-01/` in
+[log viewer](../../viewer/run-log-viewer-v2.html), open the shared `block-01/` in
 `runs/glove100-formal-20261126/glove100-weak-node-20261126-184758-yex2st8r/`
 to compare the two policies at 180 rps.

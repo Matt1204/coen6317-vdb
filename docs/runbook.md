@@ -159,7 +159,7 @@ docker compose --env-file deploy/.env -f deploy/compose.local.yaml down
 Logs stay under `runs/<RUN_ID>/`. Each service run gets its own `proxy-*` or
 `node-*` folder.
 
-Open the [run log viewer](../run-log-viewer.html) from your checkout in a
+Open the [run log viewer](../viewer/run-log-viewer-v2.html) from your checkout in a
 browser and use **Open run folder** to select the arm or shared block. The
 viewer works offline.
 

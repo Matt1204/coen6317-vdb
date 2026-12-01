@@ -119,7 +119,7 @@ To replay with the original image on the same host, pass a retained
 launch's `scenario.yaml` instead. The local archive index at
 `runs/deep1m-formal-20261126/README.md` lists viewer folders and archived
 settings. It includes a checksum file for the archived logs.
-[Viewer](../../run-log-viewer-v2.html) · [Replay instructions](../runbook.md#versioned-scenarios)
+[Viewer](../../viewer/run-log-viewer-v2.html) · [Replay instructions](../runbook.md#versioned-scenarios)
 
 To regenerate the chart from the retained Probe Shift block:
 

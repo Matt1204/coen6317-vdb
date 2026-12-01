@@ -145,7 +145,7 @@ pilot=configs/experiments/deep1m-pilot.yaml
 ```
 
 The local archive at `runs/deep1m-pilot-20261126/` has a `README.md` with
-the session folders for the [log viewer](../../run-log-viewer-v2.html).
+the session folders for the [log viewer](../../viewer/run-log-viewer-v2.html).
 Each launch retains its resolved configuration, service manifests and
 raw logs. The runner configs record the index and query split IDs.
 
