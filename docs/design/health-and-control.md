@@ -6,7 +6,7 @@ share the same queue, worker, index, preprocessing and instrumentation.
 
 ## Accuracy boundary
 
-The user approved a **0.90 mean Recall@10 calibration floor** for development.
+The benchmark profiles use a **0.90 mean Recall@10 calibration floor**.
 Each dataset has its own saved index, saved calibration/evaluation split, measured
 probe sweep and selection stage. Adaptive startup requires a complete, checksum-
 verified selection belonging to the loaded index/dataset. Configured candidates
@@ -38,7 +38,7 @@ The development hypothesis is:
 
 The SIFT1M experiment profiles pin these weights, a 10 ms local budget, and
 a 2 s window. The adaptive thresholds are in the
-[SIFT1M experiment plan](sift1m-experiment-plan.md#locked-settings).
+[SIFT1M Probe Shift config](../../configs/service-sift1m-health-probe-shift.yaml).
 
 Weights are configurable, nonnegative and must sum to one. Unready nodes score
 zero. Without a health config, score/version/components remain null for backward
@@ -57,10 +57,9 @@ The controller's minimum sample count prevents blind upward moves. Q and A expos
 unfinished work hidden by completed-search metrics. Active dispatch age includes
 executor scheduling and is not falsely labeled native search time.
 
-This weighted score is a research hypothesis, not a proven optimal routing metric.
-Weights and thresholds must be frozen after preliminary service experiments and
-compared against simpler alternatives. Redis, if adopted, transports the same
-versioned status; it is not part of core search.
+The [experiment scenarios](../experiments.md#run-the-scenarios) hold the
+weights and per-dataset thresholds fixed while measuring the controller and
+routing policies under different loads.
 
 ## Controller modes
 

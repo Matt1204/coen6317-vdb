@@ -1,14 +1,10 @@
 # Offline Preparation and Calibration
 
-Status: implemented offline contract for preparation, building, calibration and selection.
-
-Implementation update: all four commands support SIFT1M, Deep1M and GloVe-100,
-including checksum-linked stages, exact verification, shared-core save/reload,
-full-probe checks and repeated-query accounting. See [handoff](../handoff.md)
-for run evidence. The user selected a 0.90 mean recall development floor; the
-CLI still requires an explicit selection target/rationale instead of a hidden default.
-
-Start with the [project overview](overview.md). Teammates can read Sections 1–3 to understand the workflow. Coding agents should also read Sections 4–7 for file formats, configuration, module responsibilities, and checks.
+All four commands support SIFT1M, Deep1M, and GloVe-100. The stages verify
+their inputs with checksums, use the shared search core, and save the
+measurements used to qualify probe values. See the [dataset guide](../datasets.md)
+for download and build commands and the [experiment guide](../experiments.md#calibrate-on-one-cpu)
+for the report's single-thread calibration procedure.
 
 ## 1. Purpose and deliverables
 
@@ -30,7 +26,7 @@ Data preparation and index building may run on another teammate's computer. Offi
 
 This subsystem does not choose request rates, HTTP deadlines, queue capacity, or the search controller's latency thresholds, window, interval, cooldown, and initial setting. Those require service experiments with a runner. Direct search time does not include HTTP or queueing.
 
-## 2. Data we will use
+## 2. Data and metrics
 
 **Base vectors** are the searchable collection. **Queries** are the vectors we search for. **Ground truth** lists the correct neighbor IDs for each query. **Training vectors** are used to learn the IVF clusters; they are separate from queries used to choose or evaluate settings.
 
@@ -44,13 +40,13 @@ The [dataset inventory](../datasets.md) identifies the downloaded files and arch
 
 For GloVe, HDF5 `train` contains the searchable base, not a separate IVF training set. HDF5 `test` contains queries; `neighbors` contains ground truth. Normalize base vectors, index-training vectors, and queries consistently. Keep exported queries in their original form so that the shared search core applies normalization exactly once.
 
-### Verification performed before writing this design
+### Verification
 
-On 2026-10-25, exact search over the full base matched all ten supplied neighbor IDs for each of 32 sampled calibration queries in **each** dataset. The checks support L2 for Deep1M; cosine search differed on three sampled queries. GloVe matched normalized inner product, while raw L2 did not.
-
-All base/query vectors were finite, all supplied neighbor IDs were in range, and the first ten ground-truth IDs were distinct in every row. SIFT and Deep training files also contained finite vectors. GloVe had no zero-length base or query vectors.
-
-CPU FAISS also passed a small IVF-Flat check: per-call `SearchParametersIVF(nprobe=8)` left the index's default unchanged, and saving/reloading preserved results. These are correctness checks, not performance calibration or proof that every supplied answer is correct.
+Preparation checks vector shapes and finite values, neighbor ID ranges, and
+distinct top-ten neighbors. It also checks for zero norms before using angular
+data. For each dataset, preparation compares the supplied ground truth with
+exact search for 32 sampled calibration queries. Building the IVF-Flat index
+checks search results across saving and reloading the index.
 
 ## 3. Workflow
 
@@ -236,7 +232,7 @@ Use Python, NumPy, CPU FAISS, h5py, and YAML parsing. The locked libraries are N
 | `offline/select.py` | `select(config) -> output directory`; reads the calibration stage itself; threshold and subset checks only; no new searches or evaluation queries |
 | `search_core/index.py` | Existing `load_index`, `prepare_query`, and `search` contract in [online service Section 8.1](online-search-service.md#81-search-core--search_coreindexpy); reused directly |
 | `search_core/preprocessing.py` | `prepare_vectors(rows, normalization) -> contiguous float32 matrix`; copy before transforming, validate finite values, normalize only for `l2_unit`, reject zero norms; query preparation delegates here |
-| `metrics.py` | Pure `recall_at_10(ids, truth_ids)` and nearest-rank percentile functions, reusable by the future runner; no dataset/service dependencies |
+| `metrics.py` | `recall_at_10(ids, truth_ids)` and nearest-rank percentiles shared with the experiment runner |
 
 **Source readers.** For `.fvecs`/`.ivecs`, read little-endian 32-bit values, check file length and every row's dimension prefix, and return payloads as float32/int32. Use memory mapping or block reads. For HDF5, read the fixed keys from Section 2 in blocks. Query/training row selection must preserve requested order, including when the HDF5 reader requires internally sorting row IDs. Do not load all three base datasets together.
 
@@ -248,9 +244,10 @@ Use Python, NumPy, CPU FAISS, h5py, and YAML parsing. The locked libraries are N
 
 **Timing and writes.** Each timed call receives an already prepared `(1,dimension)` query. The timer starts immediately before `SearchCore.search` and stops on return, including its result validation. Buffer raw rows, write between probe blocks, and flush before stage completion. Do not include executor scheduling, vector preparation, recall calculation, or disk writes in `search_ns`. These isolated timings are still not a prediction of full service latency.
 
-## 7. Development order and completion checks
+## 7. Completion checks
 
-The four commands are implemented for SIFT1M, Deep1M, and GloVe-100, and the fixed/adaptive node loads their indexes. The distributed experiment runner is still separate. Do not create a separate calibration implementation per dataset.
+The fixed and adaptive nodes load the index and selection produced by these
+stages. The [experiment runner](../experiments.md) uses the held-out queries.
 
 The implemented checks are:
 
@@ -260,6 +257,4 @@ The implemented checks are:
 - Save/reload and `nprobe=nlist` checks pass on a small index, and per-call probe settings leave the index default unchanged.
 - Raw record counts match `calibration_queries × tested_nprobes × rounds`; summaries regenerated from records match saved summaries.
 - A selection rejects unmeasured/below-target values and incomplete calibration. A one-value selection is flagged.
-- A real SIFT run completes all four commands; the unchanged service loader can load its index, and query/answer IDs remain aligned for the runner.
-
-Development calibration results are recorded in the [handoff validation](../validation/search-node-handoff.md). Controller budgets and thresholds remain development parameters. Completing the code does not establish that adaptive nprobe mode improves the final results.
+- The service can load the generated index and selection, and query/answer IDs remain aligned for the runner.

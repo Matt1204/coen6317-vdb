@@ -11,11 +11,11 @@ Status: implementation specification. Experimental parameter values require cali
 
 ## Reading guide
 
-- **Project context:** start with the [project overview](overview.md).
+- **Project context:** start with the [README](../../README.md).
 - **Teammates:** read Sections 1–4 for the subsystem boundary, execution model, and control loop.
 - **Coding agents:** read the entire document for the latency-baseline queue, worker, and records. Implemented additions—`/status`, `/config`, health mode, and selection binding—are in the API and health documents named above.
 - This document defines the online service. Dataset preparation, workload generation, experimental phases, and final evaluation belong to other subsystems.
-- The earlier design draft is absent from this checkout. Local input artifact inventory: [datasets](../datasets.md). Where earlier draft wording is ambiguous, this document defines the service contract.
+- See [datasets](../datasets.md) for source files and offline preparation.
 
 ## 1. Purpose and scope
 

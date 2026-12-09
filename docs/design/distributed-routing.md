@@ -101,4 +101,4 @@ proxy, and node events by request ID and the corresponding process run IDs.
 A finalized `complete` manifest records one terminal outcome per request
 received. An interrupted or failed writer leaves diagnostics in the manifest
 or an incomplete run. Docker Compose allows the proxy and nodes time to
-drain and flush logs. [Run folder layout and replay](../runbook.md#versioned-scenarios)
+drain and flush logs. [Run folder layout and replay](../experiments.md#inspect-the-results)

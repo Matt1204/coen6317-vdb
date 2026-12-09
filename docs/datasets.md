@@ -1,67 +1,104 @@
-# Local dataset artifacts
+# Prepare the benchmark datasets
 
-Downloaded on 2026-10-25 for the three confirmed families: SIFT1M, GloVe-100, and Deep1M. The files live under `assets/` and are gitignored. Counts and dimensions below were read from the downloaded files.
+Use the [Python environment from the README](../README.md#build-and-installation)
+and run the commands from the repository root. The downloads, extracted files,
+and generated indexes live under `assets/`. Allow about 7 GB for the three
+datasets and their offline artifacts, plus space for temporary downloads and
+experiment logs. The synthetic demo in the README uses its own small index.
 
-## Current checkout verification: 2026-11-15
+## Download and verify
 
-All three datasets were downloaded again into this feature checkout and verified
-against the archive checksums below. Every required vector/answer file passed
-shape, row-header, finite-value and ground-truth ID checks; GloVe also passed
-angular-metadata and nonzero-norm checks. Deep1M was confirmed as 256-dimensional.
-Local acquisition reports are `assets/sift1m/acquisition.json`,
-`assets/glove-100/acquisition.json`, and `assets/deep1m/acquisition.json`.
+Run the block for each dataset you want to use. If you already have the
+archive at the named path, start with the verifier. It checks the archive hash
+and file structure and extracts the required SIFT1M or Deep1M files. The
+`.part` downloads are renamed once their checksums match.
 
-All three datasets have completed offline preparation, sampled exact-ground-truth
-verification, index build, full calibration and recall-qualified selection. See
-[dataset setup](dataset-setup.md) and the current
-[handoff validation](validation/search-node-handoff.md). The earlier
-[SIFT1M validation](validation/sift1m-service-check.md) remains historical evidence.
+### SIFT1M
 
-## SIFT1M
+```bash
+mkdir -p assets/sift1m
+curl --fail --location --output assets/sift1m/sift.tar.gz.part \
+  ftp://ftp.irisa.fr/local/texmex/corpus/sift.tar.gz
+.venv/bin/python scripts/verify_dataset_downloads.py --dataset sift1m
+```
 
-- Source: <ftp://ftp.irisa.fr/local/texmex/corpus/sift.tar.gz>
-- Course listing: <http://corpus-texmex.irisa.fr/>
-- Archive: `assets/sift1m/sift.tar.gz` (168,280,445 bytes)
-- SHA-256: `92f1270c5e3a0cb46b89983e72b0511e4df065c31a9fa0276d8c9b1fca5bc81a`
-- Metric for this benchmark: Euclidean (L2)
+### Deep1M
 
-| File | Shape |
-| --- | --- |
-| `assets/sift1m/sift/sift_base.fvecs` | 1,000,000 × 128 float32 |
-| `assets/sift1m/sift/sift_learn.fvecs` | 100,000 × 128 float32 |
-| `assets/sift1m/sift/sift_query.fvecs` | 10,000 × 128 float32 |
-| `assets/sift1m/sift/sift_groundtruth.ivecs` | 10,000 × 100 int32 |
+```bash
+.venv/bin/python scripts/download_deep1m.py --output assets/deep1m
+.venv/bin/python scripts/verify_dataset_downloads.py --dataset deep1m
+```
 
-## GloVe-100
+The [downloader](../scripts/download_deep1m.py) uses resumable HTTP ranges
+and checks the assembled archive. The benchmark uses the 256-dimensional
+CUHK Deep1M dataset. Use that archive with the supplied config.
 
-- Downloaded file: <http://ann-benchmarks.com/glove-100-angular.hdf5>
-- This is the ANN-Benchmarks packaging of Stanford GloVe Twitter 27B at 100 dimensions. The course-listed Stanford page is <https://nlp.stanford.edu/projects/glove/>. The raw zip at `nlp.stanford.edu` refused the connection on this download, so the prepared benchmark file was used instead.
-- This is not the CUHK `glove1.2m` file. That collection entry is 200-dimensional.
-- Archive: `assets/glove-100/glove-100-angular.hdf5` (485,413,888 bytes)
-- SHA-256: `544af1d5e84e112cd4749571dcfd8ca109818a572f850af75a3a09e093a953c4`
-- Metric recorded in the file: `angular`
+### GloVe-100
 
-| HDF5 dataset | Shape |
-| --- | --- |
-| `train` | 1,183,514 × 100 float32 |
-| `test` | 10,000 × 100 float32 |
-| `neighbors` | 10,000 × 100 int32 |
-| `distances` | 10,000 × 100 float32 |
+```bash
+mkdir -p assets/glove-100
+curl --fail --location --output assets/glove-100/glove-100-angular.hdf5.part \
+  https://ann-benchmarks.com/glove-100-angular.hdf5
+.venv/bin/python scripts/verify_dataset_downloads.py --dataset glove100
+```
 
-## Deep1M
+### Dataset inventory
 
-- Source: <https://www.cse.cuhk.edu.hk/systems/hash/gqr/dataset/deep1M.tar.gz>
-- Course listing: <https://www.cse.cuhk.edu.hk/systems/hash/gqr/datasets.html>
-- Archive: `assets/deep1m/deep1M.tar.gz` (1,237,118,624 bytes)
-- SHA-256: `55d23b915ef9f18cdbd24f5859859b5588ed1d94f9d865a06d70e6497bee5f33`
-- Measured dimension: **256**. This is the CUHK deep1M artifact, not the 96-dimensional first million vectors of Yandex Deep1B.
-- The archive does not record a distance metric.
+| Dataset and source | Input after verification | Base vectors × dimensions | Queries | Search metric |
+|---|---|---:|---:|---|
+| [SIFT1M](http://corpus-texmex.irisa.fr/) | `assets/sift1m/sift/` | 1,000,000 × 128 | 10,000 | L2 |
+| [CUHK Deep1M](https://www.cse.cuhk.edu.hk/systems/hash/gqr/dataset/deep1M.tar.gz) | `assets/deep1m/deep1M/` | 1,000,000 × 256 | 1,000 | L2 |
+| [ANN-Benchmarks GloVe-100](https://ann-benchmarks.com/glove-100-angular.hdf5) | `assets/glove-100/glove-100-angular.hdf5` | 1,183,514 × 100 | 10,000 | Inner product after unit normalization |
 
-| File | Shape |
-| --- | --- |
-| `assets/deep1m/deep1M/deep1M_base.fvecs` | 1,000,000 × 256 float32 |
-| `assets/deep1m/deep1M/deep1M_learn.fvecs` | 300,000 × 256 float32 |
-| `assets/deep1m/deep1M/deep1M_query.fvecs` | 1,000 × 256 float32 |
-| `assets/deep1m/deep1M/deep1M_groundtruth.ivecs` | 1,000 × 100 int32 |
+| Archive | SHA-256 |
+|---|---|
+| `sift.tar.gz` | `92f1270c5e3a0cb46b89983e72b0511e4df065c31a9fa0276d8c9b1fca5bc81a` |
+| `deep1M.tar.gz` | `55d23b915ef9f18cdbd24f5859859b5588ed1d94f9d865a06d70e6497bee5f33` |
+| `glove-100-angular.hdf5` | `544af1d5e84e112cd4749571dcfd8ca109818a572f850af75a3a09e093a953c4` |
 
-The same directory also contains `deep1M_groundtruth.lshbox` and `deep1M_groundtruth.ivecs.lshbox`. Their headers say `1000` queries and `20` neighbors, so they are a separate top-20 ground-truth file, not a copy of the `.ivecs` file.
+Each verifier writes an `acquisition.json` next to the source data. The IVF
+training set comes from the SIFT1M or Deep1M learning vectors, or sampled
+GloVe-100 base rows. GloVe-100 comes from the Twitter 27B vectors packaged by
+ANN-Benchmarks with angular ground truth.
+
+## Build the index
+
+Set `dataset` to `sift1m`, `deep1m`, or `glove100`, then use the matching
+[offline config](../configs/). Run each stage after the preceding one completes.
+
+```bash
+dataset=sift1m
+offline_config="configs/offline-${dataset}.yaml"
+.venv/bin/python -m vdb.offline.main prepare --config "$offline_config"
+.venv/bin/python -m vdb.offline.main build --config "$offline_config"
+```
+
+`prepare` validates the vectors and checks a sample against exact search.
+It saves the 20% calibration split and 80% evaluation split. `build` trains
+and saves the IVF-Flat index with 1,024 lists. These stages write to
+`assets/derived/<dataset>/prepared/` and `assets/derived/<dataset>/index/`.
+
+## Calibrate and select probes
+
+Choose one calibration path for a fresh index. For a local deployment, continue
+with the same config.
+
+```bash
+.venv/bin/python -m vdb.offline.main calibrate --config "$offline_config"
+.venv/bin/python -m vdb.offline.main select --config "$offline_config"
+```
+
+For the report experiments, use the [single-thread Docker calibration](experiments.md#calibrate-on-one-cpu)
+after `build`. Both paths sweep powers of two through 1,024 over three
+randomized rounds and select probes with mean calibration Recall@10 of at
+least 0.90. The runner measures recall separately on the held-out queries.
+
+The stock service configs load the index and
+`assets/derived/<dataset>/selection/recall90-v2/selection.json`. Keep the
+`stage.json` files alongside the artifacts. Stages require a fresh output
+directory when rerun, so reuse complete artifacts or use a fresh checkout for
+another full build with the stock configs. For custom output paths, generate
+matching service configs with
+[`scripts/generate_service_configs.py`](../scripts/generate_service_configs.py).
+The [offline reference](design/offline-preparation-and-calibration.md)
+describes artifact formats and checks.
